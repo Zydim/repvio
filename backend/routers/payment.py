@@ -22,7 +22,8 @@ PRICE_MAP = {
 # Abo-Status, bei denen der Nutzer kein bezahltes Abo mehr hat
 ENDED_SUBSCRIPTION_STATUSES = {"canceled", "unpaid", "incomplete_expired"}
 
-FRONTEND_URL = os.getenv("CORS_ORIGIN", "http://localhost:3000")
+# Erste Adresse aus CORS_ORIGIN = Hauptadresse für Links (E-Mails, Stripe-Rücksprung)
+FRONTEND_URL = os.getenv("CORS_ORIGIN", "http://localhost:3000").split(",")[0].strip()
 
 
 def stripe_obj_to_dict(obj):

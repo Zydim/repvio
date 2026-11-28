@@ -17,10 +17,11 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 app = FastAPI(title="Repvio API", version="1.0.0")
 
 # CORS
-cors_origin = os.getenv("CORS_ORIGIN", "http://localhost:3000")
+# Mehrere Adressen kommagetrennt möglich, z.B. "https://repvio.app,https://repvio.vercel.app"
+cors_origins = [o.strip() for o in os.getenv("CORS_ORIGIN", "http://localhost:3000").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[cors_origin],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

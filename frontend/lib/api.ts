@@ -147,8 +147,11 @@ export async function resetPassword(token: string, password: string): Promise<{ 
   return response.data;
 }
 
-export async function cancelSubscription(email: string): Promise<{ message: string }> {
-  const response = await api.post("/payment/cancel-subscription", { email });
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function cancelSubscription(_email?: string): Promise<{ message: string }> {
+  // E-Mail kommt aus der eingeloggten Sitzung (signiert), nicht aus dem Aufrufer
+  const { email, token } = await getBackendToken();
+  const response = await api.post("/payment/cancel-subscription", { email, user_token: token });
   return response.data;
 }
 

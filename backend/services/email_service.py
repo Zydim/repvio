@@ -6,14 +6,18 @@ load_dotenv(override=True)
 
 resend.api_key = os.getenv("RESEND_API_KEY", "")
 
-FRONTEND_URL = os.getenv("CORS_ORIGIN", "http://localhost:3000")
+# Erste Adresse aus CORS_ORIGIN = Hauptadresse für Links (E-Mails, Stripe-Rücksprung)
+FRONTEND_URL = os.getenv("CORS_ORIGIN", "http://localhost:3000").split(",")[0].strip()
+# Absender: nach Domain-Verifizierung in Resend z.B. "Repvio <noreply@repvio.app>" setzen.
+# resend.dev-Test-Absender liefert nur an die eigene Resend-Konto-Adresse aus!
+EMAIL_FROM = os.getenv("EMAIL_FROM", "Repvio <onboarding@resend.dev>")
 
 
 def send_verification_email(to_email: str, token: str):
     verify_link = f"{FRONTEND_URL}/verify-email?token={token}"
 
     resend.Emails.send({
-        "from": "Repvio <onboarding@resend.dev>",
+        "from": EMAIL_FROM,
         "to": [to_email],
         "subject": "Bestätige deine E-Mail – Repvio",
         "html": f"""
@@ -39,7 +43,7 @@ def send_password_reset_email(to_email: str, token: str):
     reset_link = f"{FRONTEND_URL}/reset-password?token={token}"
 
     resend.Emails.send({
-        "from": "Repvio <onboarding@resend.dev>",
+        "from": EMAIL_FROM,
         "to": [to_email],
         "subject": "Passwort zurücksetzen – Repvio",
         "html": f"""
