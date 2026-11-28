@@ -6,15 +6,21 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
 from models.database import User, get_db
+from utils.auth import verify_user_token
 
 router = APIRouter(prefix="/payment")
 
 stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 
+# Preis-IDs per Umgebungsvariable — beim Wechsel auf Stripe-Live nur die Variablen tauschen.
+# Fallback = aktuelle Test-Preise.
 PRICE_MAP = {
-    "pro": "price_1TGPZl1Mjn2g7FFmRt74Heg3",
-    "elite": "price_1TGPZx1Mjn2g7FFmAebOA3ek",
+    "pro": os.getenv("STRIPE_PRICE_PRO", "price_1TGPZl1Mjn2g7FFmRt74Heg3"),
+    "elite": os.getenv("STRIPE_PRICE_ELITE", "price_1TGPZx1Mjn2g7FFmAebOA3ek"),
 }
+
+# Abo-Status, bei denen der Nutzer kein bezahltes Abo mehr hat
+ENDED_SUBSCRIPTION_STATUSES = {"canceled", "unpaid", "incomplete_expired"}
 
 FRONTEND_URL = os.getenv("CORS_ORIGIN", "http://localhost:3000")
 
@@ -50,8 +56,9 @@ def create_checkout_session(body: CheckoutRequest, db: Session = Depends(get_db)
         raise HTTPException(status_code=400, detail=f"Du hast bereits den {body.plan.capitalize()}-Plan.")
 
     try:
+        # Keine feste Liste → Stripe zeigt alle im Dashboard aktivierten Zahlarten
+        # (Karte, PayPal, SEPA-Lastschrift, Apple Pay, Google Pay …)
         session = stripe.checkout.Session.create(
-            payment_method_types=["card"],
             mode="subscription",
             line_items=[{"price": PRICE_MAP[body.plan], "quantity": 1}],
             customer_email=body.email,
@@ -99,6 +106,18 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                 user.stripe_subscription_id = subscription
                 db.commit()
 
+    elif event_type in ("customer.subscription.deleted", "customer.subscription.updated"):
+        # Abo beendet (Kündigung zum Periodenende, Zahlung endgültig fehlgeschlagen) → zurück auf Free
+        sub = event["data"]["object"]
+        sub_id = sub["id"] if "id" in sub else None
+        status = sub["status"] if "status" in sub else None
+        if sub_id and (event_type == "customer.subscription.deleted" or status in ENDED_SUBSCRIPTION_STATUSES):
+            user = db.query(User).filter(User.stripe_subscription_id == sub_id).first()
+            if user and user.plan in PRICE_MAP:  # Beta-/Studio-Accounts nicht anfassen
+                user.plan = "free"
+                user.stripe_subscription_id = None
+                db.commit()
+
     return {"status": "ok"}
 
 
@@ -133,10 +152,14 @@ def verify_session(session_id: str, db: Session = Depends(get_db)):
 
 class CancelRequest(BaseModel):
     email: EmailStr
+    user_token: str = ""
 
 
 @router.post("/cancel-subscription")
 def cancel_subscription(body: CancelRequest, db: Session = Depends(get_db)):
+    # Nur der eingeloggte Nutzer selbst darf sein Abo kündigen
+    if not verify_user_token(body.email, body.user_token):
+        raise HTTPException(status_code=401, detail="Ungültige oder abgelaufene Sitzung. Bitte neu einloggen.")
     user = db.query(User).filter(User.email == body.email).first()
     if not user:
         raise HTTPException(status_code=404, detail="Benutzer nicht gefunden.")
