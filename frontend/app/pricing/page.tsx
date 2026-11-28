@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Check, Zap, Crown, ArrowLeft } from "lucide-react";
-import { createCheckoutSession, verifyCheckoutSession, getUserPlan } from "@/lib/api";
+import { createCheckoutSession, verifyCheckoutSession, getUserPlan, changePlan } from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 
@@ -109,6 +109,33 @@ function PricingContent() {
       tryVerify();
     }
   }, [success, sessionId]);
+
+  const PAID_PLANS = ["pro", "elite"];
+  const hasPaidPlan = PAID_PLANS.includes(currentPlan);
+
+  async function handleChangePlan(plan: string, planName: string) {
+    const isUpgrade = currentPlan === "pro" && plan === "elite";
+    const ok = window.confirm(
+      isUpgrade
+        ? `Auf ${planName} upgraden? Der anteilige Differenzbetrag für den laufenden Monat wird sofort abgebucht.`
+        : `Auf ${planName} wechseln? Der Wechsel gilt sofort, zu viel Gezahltes wird mit deiner nächsten Rechnung verrechnet.`
+    );
+    if (!ok) return;
+    setLoading(plan);
+    try {
+      const res = await changePlan(plan);
+      setCurrentPlan(res.plan);
+      await update();
+      alert(res.message);
+    } catch (err: unknown) {
+      const message =
+        (err as { response?: { data?: { detail?: string } } })?.response?.data
+          ?.detail || "Planwechsel fehlgeschlagen.";
+      alert(message);
+    } finally {
+      setLoading(null);
+    }
+  }
 
   async function handleCheckout(plan: string) {
     if (!userEmail) {
@@ -225,7 +252,9 @@ function PricingContent() {
                 </div>
               ) : (
                 <button
-                  onClick={() => handleCheckout(plan.id)}
+                  onClick={() =>
+                    hasPaidPlan ? handleChangePlan(plan.id, plan.name) : handleCheckout(plan.id)
+                  }
                   disabled={loading !== null}
                   className={`w-full py-3 rounded-xl text-sm font-semibold transition-all disabled:opacity-40 ${
                     plan.popular
@@ -233,7 +262,9 @@ function PricingContent() {
                       : "bg-white/5 text-zinc-100 hover:bg-white/10 border border-white/10"
                   }`}
                 >
-                  {loading === plan.id ? "Weiterleitung..." : plan.cta}
+                  {loading === plan.id
+                    ? hasPaidPlan ? "Wird umgestellt..." : "Weiterleitung..."
+                    : hasPaidPlan ? `Zu ${plan.name} wechseln` : plan.cta}
                 </button>
               )}
             </div>

@@ -155,6 +155,13 @@ export async function cancelSubscription(_email?: string): Promise<{ message: st
   return response.data;
 }
 
+// Bestehendes Abo auf anderen Plan umstellen (kein zweites Abo)
+export async function changePlan(plan: string): Promise<{ plan: string; message: string }> {
+  const { email, token } = await getBackendToken();
+  const response = await api.post("/payment/change-plan", { email, user_token: token, plan });
+  return response.data;
+}
+
 export async function deleteAccount(email: string, password: string): Promise<{ message: string }> {
   const response = await api.post("/auth/delete-account", { email, password });
   return response.data;

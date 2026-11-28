@@ -56,6 +56,13 @@ def create_checkout_session(body: CheckoutRequest, db: Session = Depends(get_db)
     if user.plan == body.plan:
         raise HTTPException(status_code=400, detail=f"Du hast bereits den {body.plan.capitalize()}-Plan.")
 
+    # Bestehendes bezahltes Abo → kein zweites Abo anlegen, sondern über /change-plan wechseln
+    if user.plan in PRICE_MAP and user.stripe_subscription_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Du hast bereits ein Abo. Nutze 'Plan wechseln', damit du nicht doppelt zahlst.",
+        )
+
     try:
         # Keine feste Liste → Stripe zeigt alle im Dashboard aktivierten Zahlarten
         # (Karte, PayPal, SEPA-Lastschrift, Apple Pay, Google Pay …)
@@ -71,6 +78,57 @@ def create_checkout_session(body: CheckoutRequest, db: Session = Depends(get_db)
         raise HTTPException(status_code=500, detail=str(e))
 
     return {"url": session.url}
+
+
+class ChangePlanRequest(BaseModel):
+    email: EmailStr
+    user_token: str = ""
+    plan: str
+
+
+PLAN_RANK = {"pro": 1, "elite": 2}
+
+
+@router.post("/change-plan")
+def change_plan(body: ChangePlanRequest, db: Session = Depends(get_db)):
+    """Bestehendes Abo auf einen anderen Plan umstellen (statt ein zweites Abo anzulegen).
+
+    Upgrade: anteiliger Differenzbetrag wird sofort berechnet, schlägt die Zahlung fehl, bleibt alles beim Alten.
+    Downgrade: sofort umgestellt, Guthaben wird mit der nächsten Rechnung verrechnet.
+    """
+    if not verify_user_token(body.email, body.user_token):
+        raise HTTPException(status_code=401, detail="Ungültige oder abgelaufene Sitzung. Bitte neu einloggen.")
+    if body.plan not in PRICE_MAP:
+        raise HTTPException(status_code=400, detail="Ungültiger Plan.")
+
+    user = db.query(User).filter(User.email == body.email).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Benutzer nicht gefunden.")
+    if user.plan == body.plan:
+        raise HTTPException(status_code=400, detail=f"Du hast bereits den {body.plan.capitalize()}-Plan.")
+    if user.plan not in PRICE_MAP or not user.stripe_subscription_id:
+        raise HTTPException(status_code=400, detail="Kein aktives Abo gefunden. Bitte schließe zuerst ein Abo ab.")
+
+    is_upgrade = PLAN_RANK[body.plan] > PLAN_RANK[user.plan]
+    try:
+        sub = stripe.Subscription.retrieve(user.stripe_subscription_id)
+        item_id = sub["items"]["data"][0]["id"]
+        stripe.Subscription.modify(
+            user.stripe_subscription_id,
+            items=[{"id": item_id, "price": PRICE_MAP[body.plan]}],
+            # Upgrade: Differenz sofort abrechnen; Downgrade: Gutschrift auf nächste Rechnung
+            proration_behavior="always_invoice" if is_upgrade else "create_prorations",
+            payment_behavior="error_if_incomplete",
+            cancel_at_period_end=False,  # Wechsel hebt eine vorgemerkte Kündigung auf
+        )
+    except stripe.CardError:
+        raise HTTPException(status_code=402, detail="Die Zahlung für das Upgrade ist fehlgeschlagen. Dein Plan bleibt unverändert.")
+    except stripe.StripeError:
+        raise HTTPException(status_code=500, detail="Planwechsel fehlgeschlagen. Bitte versuche es erneut.")
+
+    user.plan = body.plan
+    db.commit()
+    return {"plan": body.plan, "message": f"Dein Plan wurde auf {body.plan.capitalize()} umgestellt."}
 
 
 @router.post("/webhook")
@@ -117,6 +175,17 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
             if user and user.plan in PRICE_MAP:  # Beta-/Studio-Accounts nicht anfassen
                 user.plan = "free"
                 user.stripe_subscription_id = None
+                db.commit()
+        elif sub_id and status in ("active", "trialing"):
+            # Plan mit dem tatsächlichen Stripe-Preis synchron halten (z.B. nach Planwechsel)
+            try:
+                price_id = sub["items"]["data"][0]["price"]["id"]
+            except (KeyError, IndexError, TypeError):
+                price_id = None
+            plan_for_price = {v: k for k, v in PRICE_MAP.items()}.get(price_id)
+            user = db.query(User).filter(User.stripe_subscription_id == sub_id).first()
+            if user and plan_for_price and user.plan in PRICE_MAP and user.plan != plan_for_price:
+                user.plan = plan_for_price
                 db.commit()
 
     return {"status": "ok"}
