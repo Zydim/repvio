@@ -8,7 +8,10 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from models.database import User, PasswordReset, BetaFeedback, get_db
+import stripe
+
 from services.email_service import send_verification_email, send_password_reset_email
+from utils.auth import verify_user_token
 
 DISPOSABLE_DOMAINS = {
     "mailinator.com", "tempmail.com", "guerrillamail.com", "10minutemail.com",
@@ -191,27 +194,39 @@ def forgot_password(body: ForgotPasswordRequest, db: Session = Depends(get_db)):
 
 class DeleteAccountRequest(BaseModel):
     email: EmailStr
-    password: str
+    user_token: str = ""
 
 
 @router.post("/delete-account")
 def delete_account(body: DeleteAccountRequest, db: Session = Depends(get_db)):
+    """Konto löschen — funktioniert für E-Mail- und Google-Nutzer (Nachweis über die eingeloggte Sitzung)."""
+    if not verify_user_token(body.email, body.user_token):
+        raise HTTPException(status_code=401, detail="Ungültige oder abgelaufene Sitzung. Bitte neu einloggen.")
     user = db.query(User).filter(User.email == body.email).first()
     if not user:
         raise HTTPException(status_code=404, detail="Benutzer nicht gefunden.")
     if user.plan == "beta":
         raise HTTPException(status_code=403, detail="Beta-Accounts können nicht selbst gelöscht werden. Kontaktiere repvio.app@gmail.com")
-    # Google users have random password — allow deletion with special token or skip pw check
-    if user.hashed_password and not user.hashed_password.startswith("$2"):
-        raise HTTPException(status_code=400, detail="Konto kann nicht gelöscht werden.")
-    if user.hashed_password and user.hashed_password.startswith("$2"):
-        if not bcrypt.checkpw(body.password.encode(), user.hashed_password.encode()):
-            raise HTTPException(status_code=401, detail="Falsches Passwort.")
 
-    # Delete all related sessions and resets
-    from models.database import AnalysisSession
+    # Laufendes Abo sofort beenden, damit nach dem Löschen nicht weiter abgebucht wird
+    if user.stripe_subscription_id:
+        try:
+            stripe.Subscription.cancel(user.stripe_subscription_id)
+        except stripe.InvalidRequestError:
+            pass  # Abo existiert bereits nicht mehr
+        except stripe.StripeError:
+            raise HTTPException(
+                status_code=500,
+                detail="Dein Abo konnte nicht beendet werden, deshalb wurde das Konto nicht gelöscht. Bitte versuche es erneut.",
+            )
+
+    from models.database import AnalysisFeedback, AnalysisSession
+    session_ids = [s.id for s in db.query(AnalysisSession.id).filter(AnalysisSession.user_email == body.email)]
+    if session_ids:
+        db.query(AnalysisFeedback).filter(AnalysisFeedback.session_id.in_(session_ids)).delete(synchronize_session=False)
     db.query(AnalysisSession).filter(AnalysisSession.user_email == body.email).delete()
     db.query(PasswordReset).filter(PasswordReset.email == body.email).delete()
+    db.query(BetaFeedback).filter(BetaFeedback.user_email == body.email).delete()
     db.delete(user)
     db.commit()
     return {"message": "Konto wurde erfolgreich gelöscht."}

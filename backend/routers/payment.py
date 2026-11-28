@@ -7,6 +7,11 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
 from models.database import User, apply_pending_plan, get_db
+from services.email_service import (
+    send_cancellation_confirmation,
+    send_cancellation_request_receipt,
+    send_cancellation_request_to_owner,
+)
 from utils.auth import verify_user_token
 
 router = APIRouter(prefix="/payment")
@@ -288,13 +293,69 @@ def cancel_subscription(body: CancelRequest, db: Session = Depends(get_db)):
     if not user.stripe_subscription_id:
         raise HTTPException(status_code=400, detail="Kein aktives Abo gefunden.")
     try:
-        stripe.Subscription.modify(
+        sub = stripe.Subscription.modify(
             user.stripe_subscription_id,
             cancel_at_period_end=True,
         )
-        return {"message": "Abo wird zum Ende des Abrechnungszeitraums gekündigt."}
-    except stripe.StripeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except stripe.StripeError:
+        raise HTTPException(status_code=500, detail="Kündigung fehlgeschlagen. Bitte versuche es erneut oder schreib an repvio.app@gmail.com.")
+
+    # Ein vorgemerkter Downgrade ist mit der Kündigung hinfällig
+    user.pending_plan = None
+    user.pending_plan_at = None
+    db.commit()
+
+    period_end = _get(sub, "cancel_at") or _get(sub, "current_period_end")
+    if not period_end:
+        try:
+            period_end = _get(sub["items"]["data"][0], "current_period_end")
+        except (KeyError, IndexError, TypeError):
+            period_end = None
+    end_date = datetime.utcfromtimestamp(period_end).strftime("%d.%m.%Y") if period_end else None
+
+    try:
+        send_cancellation_confirmation(user.email, user.plan, end_date)
+    except Exception as e:
+        print(f"[EMAIL ERROR] {e}")
+
+    until = f" Du kannst {user.plan.capitalize()} noch bis zum {end_date} nutzen." if end_date else ""
+    return {"message": f"Dein Abo ist gekündigt.{until} Eine Bestätigung haben wir dir per E-Mail geschickt.",
+            "end_date": end_date}
+
+
+class CancelFormRequest(BaseModel):
+    email: EmailStr
+    name: str = ""
+    note: str = ""
+
+
+_cancel_request_log: dict[str, list[float]] = {}
+
+
+@router.post("/cancel-request")
+def cancel_request(body: CancelFormRequest, request: Request, db: Session = Depends(get_db)):
+    """Kündigung ohne Login (§ 312k BGB): Eingangsbestätigung an den Kunden, Benachrichtigung an Repvio.
+
+    Wird bewusst NICHT automatisch ausgeführt — sonst könnte jeder fremde Abos per E-Mail-Adresse kündigen.
+    """
+    # Schutz vor Mail-Spam: max. 3 Anfragen pro Stunde und IP
+    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
+    now = datetime.utcnow().timestamp()
+    recent = [t for t in _cancel_request_log.get(ip, []) if now - t < 3600]
+    if len(recent) >= 3:
+        raise HTTPException(status_code=429, detail="Zu viele Anfragen. Bitte versuche es später erneut oder schreib an repvio.app@gmail.com.")
+    _cancel_request_log[ip] = recent + [now]
+
+    name = body.name.strip()[:100]
+    note = body.note.strip()[:1000]
+    user = db.query(User).filter(User.email == body.email).first()
+    try:
+        send_cancellation_request_receipt(body.email, name)
+        send_cancellation_request_to_owner(body.email, name, note, bool(user), user.plan if user else None)
+    except Exception as e:
+        print(f"[EMAIL ERROR] {e}")
+        raise HTTPException(status_code=500, detail="Die Kündigung konnte gerade nicht übermittelt werden. Bitte schreib an repvio.app@gmail.com.")
+    return {"message": "Deine Kündigung ist eingegangen. Du erhältst eine Eingangsbestätigung per E-Mail."}
 
 
 @router.get("/user-plan")

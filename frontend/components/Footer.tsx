@@ -8,7 +8,10 @@ export default function Footer() {
           <span className="text-sm text-zinc-500">&copy; 2026 Repvio. Alle Rechte vorbehalten.</span>
           <span className="text-xs text-zinc-600">Technik-Analyse · Kein Ersatz für medizinische Beratung</span>
         </div>
-        <div className="flex gap-6">
+        <div className="flex flex-wrap justify-center gap-x-6 gap-y-2">
+          <Link href="/kuendigen" className="text-sm text-zinc-500 hover:text-zinc-300 transition-colors">
+            Verträge hier kündigen
+          </Link>
           <Link href="/impressum" className="text-sm text-zinc-500 hover:text-zinc-300 transition-colors">
             Impressum
           </Link>

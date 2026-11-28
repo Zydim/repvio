@@ -149,8 +149,14 @@ export async function resetPassword(token: string, password: string): Promise<{ 
   return response.data;
 }
 
+// Kündigung ohne Login (öffentliches Formular, § 312k BGB)
+export async function cancelRequest(email: string, name: string, note: string): Promise<{ message: string }> {
+  const response = await api.post("/payment/cancel-request", { email, name, note });
+  return response.data;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function cancelSubscription(_email?: string): Promise<{ message: string }> {
+export async function cancelSubscription(_email?: string): Promise<{ message: string; end_date: string | null }> {
   // E-Mail kommt aus der eingeloggten Sitzung (signiert), nicht aus dem Aufrufer
   const { email, token } = await getBackendToken();
   const response = await api.post("/payment/cancel-subscription", { email, user_token: token });
@@ -166,8 +172,10 @@ export async function changePlan(
   return response.data;
 }
 
-export async function deleteAccount(email: string, password: string): Promise<{ message: string }> {
-  const response = await api.post("/auth/delete-account", { email, password });
+// Konto löschen — Nachweis über die eingeloggte Sitzung (funktioniert auch für Google-Nutzer)
+export async function deleteAccount(): Promise<{ message: string }> {
+  const { email, token } = await getBackendToken();
+  const response = await api.post("/auth/delete-account", { email, user_token: token });
   return response.data;
 }
 

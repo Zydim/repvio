@@ -12,7 +12,7 @@ const PLAN_INFO: Record<string, { label: string; color: string; limit: string }>
   free: { label: "Free", color: "text-zinc-400 bg-zinc-800 border-zinc-700", limit: "3 Analysen / Monat" },
   beta: { label: "Beta", color: "text-[#4d94ff] bg-[#0066ff]/10 border-[#0066ff]/30", limit: "10 Analysen / Monat" },
   pro: { label: "Pro", color: "text-blue-300 bg-blue-950 border-blue-800", limit: "30 Analysen / Monat" },
-  elite: { label: "Elite", color: "text-amber-300 bg-amber-950 border-amber-800", limit: "Unbegrenzte Analysen" },
+  elite: { label: "Elite", color: "text-amber-300 bg-amber-950 border-amber-800", limit: "100 Analysen / Monat" },
 };
 
 export default function AccountPage() {
@@ -82,14 +82,6 @@ export default function AccountPage() {
               </Link>
             )}
           </div>
-          {plan !== "free" && (
-            <p className="text-xs text-zinc-500">
-              Um dein Abo zu kündigen, kontaktiere uns:{" "}
-              <a href="mailto:repvio.app@gmail.com" className="text-zinc-300 underline">
-                repvio.app@gmail.com
-              </a>
-            </p>
-          )}
         </div>
 
         {/* Messages */}
@@ -108,21 +100,22 @@ export default function AccountPage() {
             </p>
             <button
               onClick={async () => {
-                if (!confirm("Abo wirklich kündigen?")) return;
+                if (!confirm("Abo jetzt kündigen? Du kannst deinen Plan bis zum Ende des bezahlten Zeitraums weiter nutzen.")) return;
                 setCancelLoading(true);
                 try {
-                  await cancelSubscription(session?.user?.email ?? "");
-                  setMessage("Abo wird zum Ende des Abrechnungszeitraums gekündigt.");
-                } catch {
-                  setMessage("Fehler beim Kündigen. Bitte kontaktiere repvio.app@gmail.com");
+                  const res = await cancelSubscription();
+                  setMessage(res.message);
+                } catch (err: unknown) {
+                  const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+                  setMessage(detail || "Fehler beim Kündigen. Bitte kontaktiere repvio.app@gmail.com");
                 } finally {
                   setCancelLoading(false);
                 }
               }}
               disabled={cancelLoading}
-              className="text-sm text-amber-400 hover:text-amber-300 transition-colors disabled:opacity-40"
+              className="text-sm font-medium text-amber-400 hover:text-amber-300 border border-amber-900/50 px-4 py-2 rounded-lg transition-colors disabled:opacity-40"
             >
-              {cancelLoading ? "Wird gekündigt..." : "Abo kündigen"}
+              {cancelLoading ? "Wird gekündigt..." : "Jetzt kündigen"}
             </button>
           </div>
         )}
@@ -136,21 +129,21 @@ export default function AccountPage() {
               <p className="text-xs text-zinc-500">
                 {plan === "beta"
                   ? "Beta-Accounts können nicht selbst gelöscht werden. Wende dich an repvio.app@gmail.com"
-                  : "Alle Daten und Analysen werden dauerhaft gelöscht."}
+                  : "Alle Daten und Analysen werden dauerhaft gelöscht. Ein laufendes Abo wird dabei sofort beendet."}
               </p>
             </div>
             {plan !== "beta" && (
               <button
                 onClick={async () => {
-                  const pw = prompt("Passwort zur Bestätigung eingeben:");
-                  if (!pw) return;
-                  if (!confirm("Konto wirklich dauerhaft löschen? Diese Aktion kann nicht rückgängig gemacht werden!")) return;
+                  const typed = prompt('Konto und alle Analysen dauerhaft löschen? Das kann nicht rückgängig gemacht werden.\n\nTippe LÖSCHEN zur Bestätigung:');
+                  if (typed?.trim().toUpperCase() !== "LÖSCHEN") return;
                   setDeleteLoading(true);
                   try {
-                    await deleteAccount(session?.user?.email ?? "", pw);
+                    await deleteAccount();
                     signOut({ callbackUrl: "/" });
-                  } catch {
-                    setMessage("Fehler beim Löschen. Falsches Passwort oder Serverfehler.");
+                  } catch (err: unknown) {
+                    const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+                    setMessage(detail || "Fehler beim Löschen. Bitte versuche es erneut.");
                     setDeleteLoading(false);
                   }
                 }}

@@ -27,7 +27,7 @@ export default function AGBPage() {
 
         <h2 className="text-lg font-semibold mt-8 mb-3">4. Abonnements und Zahlungen</h2>
         <p className="text-zinc-400 text-sm leading-relaxed">
-          Repvio bietet kostenpflichtige Abonnements (Pro, Elite) an. Die Abrechnung erfolgt monatlich über Stripe. Abonnements verlängern sich automatisch, sofern sie nicht vor dem nächsten Abrechnungszeitraum gekündigt werden. Zur Kündigung wende dich an repvio.app@gmail.com.
+          Repvio bietet kostenpflichtige Abonnements (Pro, Elite) an. Die Abrechnung erfolgt monatlich über Stripe. Abonnements verlängern sich automatisch um einen Monat, sofern sie nicht vor dem nächsten Abrechnungszeitraum gekündigt werden. Die Kündigung ist jederzeit zum Ende des laufenden Abrechnungszeitraums möglich: über die Seite „Verträge hier kündigen“ (im Footer jeder Seite), im Account unter „Jetzt kündigen“ oder per E-Mail an repvio.app@gmail.com. Ein Wechsel auf einen höheren Plan gilt sofort und wird anteilig berechnet; ein Wechsel auf einen niedrigeren Plan gilt ab dem nächsten Abrechnungszeitraum.
         </p>
 
         <h2 className="text-lg font-semibold mt-8 mb-3">5. Widerrufsrecht</h2>
