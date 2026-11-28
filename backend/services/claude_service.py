@@ -1,18 +1,68 @@
+import asyncio
 import base64
-import json
+import glob
+import logging
 import os
 import subprocess
 import tempfile
-from pathlib import Path
-
 import anthropic
 from dotenv import load_dotenv
+from pydantic import BaseModel, Field
 
 load_dotenv(override=True)
 
+logger = logging.getLogger(__name__)
+
 NUM_FRAMES = 6
 MAX_VIDEO_DURATION = 15.0  # Sekunden
-MODEL = "claude-sonnet-4-6"
+FRAME_MAX_SIDE = 896  # längste Bildseite in px — Hochkant-Videos werden nicht unnötig groß
+MODEL = "claude-sonnet-5-5"
+# Denktiefe: "low" = günstiger/schneller, "medium" = Standard, "high" = gründlicher/teurer
+EFFORT = "medium"
+# $ pro 1M Tokens (Sonnet 5.5) — nur für das Kosten-Logging
+PRICE_INPUT, PRICE_OUTPUT, PRICE_CACHE_READ, PRICE_CACHE_WRITE = 2.00, 10.00, 0.10, 2.50
+
+TEILSCORE_KEYS = ["haltung", "gelenke", "rom", "bewegungsfluss", "gesamteindruck"]
+
+
+# --- Antwort-Schema (Structured Outputs: Claude MUSS exakt dieses JSON liefern) ---
+
+class Teilscores(BaseModel):
+    haltung: int = Field(description="Haltung & Wirbelsäule, 0-20")
+    gelenke: int = Field(description="Gelenkstellungen, 0-20")
+    rom: int = Field(description="Bewegungsumfang, 0-20")
+    bewegungsfluss: int = Field(description="Bewegungsfluss, 0-20")
+    gesamteindruck: int = Field(description="Gesamteindruck, 0-20")
+
+
+class Correction(BaseModel):
+    fehler: str = Field(description="Konkret was falsch ist + in welcher Bewegungsphase")
+    korrektur: str = Field(description="1 Satz Anweisung, wie es richtig geht")
+
+
+class NaechsterSchritt(BaseModel):
+    tipp: str = Field(description="Was der Athlet beim nächsten Training konkret anders macht — 1-2 Sätze")
+    score_potenzial: str = Field(description="Realistische Punktverbesserung, z.B. '+3-5 Punkte'")
+
+
+class AnalysisResult(BaseModel):
+    exercise_detected: str = Field(
+        description="Übung, die im Video zu sehen ist — exakt der vom Nutzer angegebene Name, wenn korrekt, sonst der echte Name"
+    )
+    teilscores: Teilscores
+    overall: str = Field(
+        description="2 Sätze: 1. Anerkennung + stärkste Beobachtung. 2. Wichtigster Verbesserungspunkt. "
+        "Bei einseitigen Übungen: welche Seite (links/rechts)."
+    )
+    positives: list[str] = Field(description="1-3 konkrete Stärken — nur was tatsächlich gut ist")
+    corrections: list[Correction] = Field(
+        description="0-2 Einträge, NUR echte Technikfehler. Leere Liste, wenn es keine gibt. Keine erfundenen Korrekturen."
+    )
+    verletzungsrisiko: str = Field(description="Beginnt mit 'niedrig', 'mittel' oder 'erhöht', dann ' — ' und max. 1 Satz")
+    cue: str = Field(description="1 kurzer prägnanter Coaching-Cue, max. 10 Wörter")
+    naechste_schritte: list[NaechsterSchritt] = Field(
+        description="1-3 Einträge: was der Athlet in den Kategorien mit den niedrigsten Teilscores ändern muss, um dort Punkte zu holen"
+    )
 
 # Cached system prompt — stays constant across all analyses
 SYSTEM_PROMPT = [
@@ -118,9 +168,7 @@ SYSTEM_PROMPT = [
             "- Gute Technik mit einem technischen Hinweis = 83-88.\n"
             "- Sehr gute Technik = 88-94. Nahezu perfekt = 95-99.\n"
             "- MAXIMUM-REGEL: Vergib NIEMALS 100 Punkte. Maximum ist 99. "
-            "Nenne in 'naechste_schritte' immer mindestens einen Feinschliff-Hinweis.\n\n"
-
-            "Antworte ausschließlich mit gültigem JSON, ohne Markdown-Formatierung."
+            "Nenne in 'naechste_schritte' immer mindestens einen Feinschliff-Hinweis."
         ),
         "cache_control": {"type": "ephemeral"},
     }
@@ -627,8 +675,22 @@ EXERCISE_CRITERIA_BY_FOCUS: dict[str, dict[str, str]] = {
 }
 
 
-def get_client() -> anthropic.Anthropic:
-    return anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+_client: anthropic.AsyncAnthropic | None = None
+
+
+def get_client() -> anthropic.AsyncAnthropic:
+    """Ein wiederverwendeter Async-Client (hält Verbindungen offen, blockiert den Server nicht)."""
+    global _client
+    if _client is None:
+        _client = anthropic.AsyncAnthropic(api_key=os.getenv("ANTHROPIC_API_KEY"), timeout=120.0)
+    return _client
+
+
+def _scale_filter(max_side: int) -> str:
+    """ffmpeg-Filter: längste Seite = max_side, Seitenverhältnis bleibt (Hoch- und Querformat)."""
+    return (
+        f"scale='if(gt(iw,ih),{max_side},-2)':'if(gt(iw,ih),-2,{max_side})'"
+    )
 
 
 def _get_duration(video_path: str) -> float:
@@ -654,33 +716,33 @@ def _frame_diff(path1: str, path2: str) -> float:
     return sum(abs(a - b) for a, b in zip(p1, p2)) / len(p1)
 
 
-def _extract_frames(video_path: str, num_frames: int = NUM_FRAMES) -> list[str]:
+def _extract_frames(video_path: str, duration: float, num_frames: int = NUM_FRAMES) -> list[tuple[float, str]]:
     """Extract frames at movement extremes (Umkehrpunkte) using motion analysis.
 
     Strategy:
-    1. Extract NUM_CANDIDATES candidate frames evenly spaced (small size, fast)
+    1. Extract NUM_CANDIDATES candidate frames evenly spaced in ONE ffmpeg call (small size, fast)
     2. Calculate motion score per candidate = avg diff to neighbours
     3. Low motion score = little movement = Umkehrpunkt (top/bottom of rep)
     4. Always keep first + last frame, fill rest with lowest-motion candidates
     5. Re-extract selected frames at full resolution for Claude
+
+    Returns list of (timestamp_seconds, base64_jpeg).
     """
-    NUM_CANDIDATES = max(num_frames * 3, 15)
+    NUM_CANDIDATES = max(num_frames * 3, 18)
 
     with tempfile.TemporaryDirectory() as tmp_dir:
-        duration = _get_duration(video_path)
-
-        # Step 1: Extract candidates at small size (fast, cheap)
+        # Step 1: All candidates in a single ffmpeg pass (statt 18 einzelne Prozesse)
+        fps = NUM_CANDIDATES / max(duration, 0.1)
+        subprocess.run(
+            ["ffmpeg", "-i", video_path, "-vf", f"fps={fps:.4f},scale=160:-2",
+             "-q:v", "5", "-frames:v", str(NUM_CANDIDATES),
+             os.path.join(tmp_dir, "cand_%03d.jpg"), "-y"],
+            capture_output=True, timeout=60,
+        )
         candidate_paths = []
-        for i in range(NUM_CANDIDATES):
-            timestamp = duration * i / (NUM_CANDIDATES - 1)
-            path = os.path.join(tmp_dir, f"cand_{i:02d}.jpg")
-            subprocess.run(
-                ["ffmpeg", "-ss", str(timestamp), "-i", video_path,
-                 "-vframes", "1", "-q:v", "5", "-vf", "scale=160:-1", path, "-y"],
-                capture_output=True, timeout=30,
-            )
-            if os.path.exists(path):
-                candidate_paths.append((i, timestamp, path))
+        for i, path in enumerate(sorted(glob.glob(os.path.join(tmp_dir, "cand_*.jpg")))):
+            timestamp = min((i + 0.5) / fps, max(duration - 0.05, 0))
+            candidate_paths.append((i, timestamp, path))
 
         if len(candidate_paths) < num_frames:
             # Fallback: evenly spaced if candidates failed
@@ -711,25 +773,25 @@ def _extract_frames(video_path: str, num_frames: int = NUM_FRAMES) -> list[str]:
         selected = sorted(selected, key=lambda x: x[0])  # restore chronological order
 
         # Step 4: Re-extract selected frames at full resolution
-        frames_b64 = []
+        frames: list[tuple[float, str]] = []
         for rank, (i, timestamp, _) in enumerate(selected):
             frame_path = os.path.join(tmp_dir, f"frame_{rank:02d}.jpg")
             subprocess.run(
-                ["ffmpeg", "-ss", str(timestamp), "-i", video_path,
-                 "-vframes", "1", "-q:v", "2", "-vf", "scale=480:-1", frame_path, "-y"],
+                ["ffmpeg", "-ss", f"{timestamp:.3f}", "-i", video_path,
+                 "-vframes", "1", "-q:v", "3", "-vf", _scale_filter(FRAME_MAX_SIDE), frame_path, "-y"],
                 capture_output=True, timeout=60,
             )
             if os.path.exists(frame_path):
                 with open(frame_path, "rb") as f:
-                    frames_b64.append(base64.standard_b64encode(f.read()).decode("utf-8"))
+                    frames.append((timestamp, base64.standard_b64encode(f.read()).decode("utf-8")))
 
-    return frames_b64
+    return frames
 
 
 async def analyze_exercise(video_path: str, exercise_type: str, muscle_focus: str | None = None) -> dict:
     """Extract frames from video, analyze with Claude."""
-    # Validate video duration
-    duration = _get_duration(video_path)
+    # Validate video duration (ffmpeg/ffprobe laufen im Thread → Server bleibt reaktiv)
+    duration = await asyncio.to_thread(_get_duration, video_path)
     if duration > MAX_VIDEO_DURATION:
         raise ValueError(
             f"Video zu lang ({duration:.0f}s). Maximum: {MAX_VIDEO_DURATION:.0f} Sekunden. "
@@ -737,13 +799,15 @@ async def analyze_exercise(video_path: str, exercise_type: str, muscle_focus: st
         )
 
     client = get_client()
-    frames = _extract_frames(video_path)
+    frames = await asyncio.to_thread(_extract_frames, video_path, duration)
+    if not frames:
+        raise ValueError("Aus dem Video konnten keine Bilder gelesen werden. Bitte lade ein anderes Video hoch.")
 
     content = []
-    for i, frame_b64 in enumerate(frames):
+    for i, (timestamp, frame_b64) in enumerate(frames):
         content.append({
             "type": "text",
-            "text": f"Frame {i + 1} von {len(frames)} — {['Start (0%)', '25% der Bewegung', '50% — Mitte', '75% der Bewegung', 'Ende (100%)'][i] if len(frames) == 5 else ('Start' if i == 0 else 'Ende' if i == len(frames) - 1 else f'{round(100 * i / (len(frames)-1))}% der Bewegung')}:",
+            "text": f"Bild {i + 1} von {len(frames)} (Sekunde {timestamp:.1f} von {duration:.1f}):",
         })
         content.append({
             "type": "image",
@@ -773,7 +837,8 @@ async def analyze_exercise(video_path: str, exercise_type: str, muscle_focus: st
             f"ÜBUNG (vom Nutzer festgelegt): {exercise_type}\n"
             f"{focus_line}"
             f"{criteria_block}"
-            f"Die {len(frames)} Frames oben zeigen die vollständige Bewegungsausführung von {exercise_type}.\n\n"
+            f"Die {len(frames)} Bilder oben stammen aus einem {duration:.1f}-Sekunden-Video von {exercise_type}. "
+            "Sie wurden bevorzugt an den Umkehrpunkten der Bewegung (oben/unten) gewählt und sind chronologisch sortiert.\n\n"
 
             "### SCHRITT 0: VIDEO-QUALITÄTS-CHECK\n"
             "Prüfe kurz: Perspektive, Vollständigkeit (alle Körperteile sichtbar?), Schärfe.\n"
@@ -802,14 +867,14 @@ async def analyze_exercise(video_path: str, exercise_type: str, muscle_focus: st
 
             "### SCHRITT 1: BIOMECHANISCHE ANALYSE\n"
             f"Analysiere die Technik von {exercise_type}. "
-            "WICHTIG: Nenne NIEMALS Frame-Nummern in deiner Antwort — der Nutzer sieht keine Frames.\n"
+            "WICHTIG: Nenne NIEMALS Bild-/Frame-Nummern oder Sekundenangaben in deiner Antwort — der Nutzer sieht keine Einzelbilder.\n"
             "Untersuche systematisch:\n"
             "- Körperhaltung und Wirbelsäulenposition\n"
             "- Gelenkstellungen in jeder Bewegungsphase\n"
             "- Bewegungsumfang (ROM)\n"
             "- Symmetrie und Ausweichbewegungen\n"
             "- Core-Spannung und Stabilität\n"
-            "- Bewegungsfluss und Tempo\n"
+            "- Bewegungsfluss (sichtbarer Schwung, Kontrolle der Positionen — Tempo ist aus Einzelbildern nicht beurteilbar)\n"
             "- Konsistenz über alle sichtbaren Wiederholungen\n\n"
 
             "### SCHRITT 2: SCORING (Rubrik-basiert)\n"
@@ -835,66 +900,62 @@ async def analyze_exercise(video_path: str, exercise_type: str, muscle_focus: st
             "   Symmetrie, Wiederholungsqualität, Stabilität, Athletik\n"
             "   → 17-20: sehr stabil und symmetrisch | 13-16: solide mit kleinen Asymmetrien | 8-12: deutliche Schwächen | <8: instabil\n\n"
 
-            "Der Gesamtscore = Summe aller 5 Teilscores.\n\n"
-
-            "Antworte NUR als JSON (kein Markdown, kein Codeblock):\n"
-            "{\n"
-            f'  "exercise_detected": "<Name der Übung die du im Video siehst — exakt \'{exercise_type}\' wenn korrekt, sonst echter Name>",\n'
-            '  "score": <Summe der 5 Teilscores>,\n'
-            '  "teilscores": {\n'
-            '    "haltung": <0-20>,\n'
-            '    "gelenke": <0-20>,\n'
-            '    "rom": <0-20>,\n'
-            '    "bewegungsfluss": <0-20>,\n'
-            '    "gesamteindruck": <0-20>\n'
-            '  },\n'
-            '  "overall": "<2 Sätze: 1. Anerkennung + stärkste Beobachtung. 2. Wichtigster Verbesserungspunkt. Bei einseitigen Übungen: welche Seite (links/rechts)>",\n'
-            '  "positives": ["<1-3 konkrete Stärken — NUR was tatsächlich gut ist>"],\n'
-            '  "corrections": [\n'
-            '    // NUR echte Technikfehler! 0-2 Einträge max. KEINE erfundenen Korrekturen.\n'
-            '    {"fehler": "<konkret was + in welcher Phase>", "korrektur": "<1 Satz Anweisung>"}\n'
-            '  ],\n'
-            '  "verletzungsrisiko": "<niedrig|mittel|erhöht> — max 1 Satz",\n'
-            '  "cue": "<1 kurzer prägnanter Cue, max 10 Wörter>",\n'
-            '  "naechste_schritte": [\n'
-            '    // 1-3 Einträge. Schaue welche Teilscores am niedrigsten sind und erkläre\n'
-            '    // was der Athlet beim nächsten Training konkret ändern muss um dort Punkte zu holen.\n'
-            '    // score_potenzial = realistische Punktverbesserung wenn der Tipp umgesetzt wird.\n'
-            '    {"tipp": "<Was du beim nächsten Mal konkret anders machst — 1-2 Sätze>", "score_potenzial": "<z.B. +3-5 Punkte>"}\n'
-            '  ]\n'
-            "}"
+            "Der Gesamtscore wird automatisch als Summe der 5 Teilscores berechnet.\n"
+            f"Bei 'exercise_detected': exakt '{exercise_type}', wenn die Übung stimmt, sonst der echte Name der gezeigten Übung."
         ),
     })
 
-    import asyncio
-    loop = asyncio.get_event_loop()
-    response = await loop.run_in_executor(
-        None,
-        lambda: client.messages.create(
+    try:
+        response = await client.messages.parse(
             model=MODEL,
-            max_tokens=2000,
-            temperature=0.5,
+            max_tokens=16000,  # Denken zählt mit — Puffer, damit die Antwort nie abgeschnitten wird
+            thinking={"type": "adaptive"},
+            output_config={"effort": EFFORT},
+            output_format=AnalysisResult,
             system=SYSTEM_PROMPT,
             messages=[{"role": "user", "content": content}],
-        ),
-    )
-
-    raw = response.content[0].text.strip()
-
-    if raw.startswith("```"):
-        raw = raw.split("\n", 1)[-1]
-        raw = raw.rsplit("```", 1)[0].strip()
-
-    try:
-        result = json.loads(raw)
-    except json.JSONDecodeError:
-        raise ValueError(
-            "Die KI-Analyse konnte nicht verarbeitet werden. Bitte versuche es erneut."
         )
+    except anthropic.RateLimitError:
+        logger.warning("Claude rate limit bei Analyse")
+        raise ValueError("Gerade sind sehr viele Analysen gleichzeitig unterwegs. Bitte versuche es in einer Minute erneut.")
+    except anthropic.APIStatusError as e:
+        logger.error("Claude API-Fehler %s: %s", e.status_code, e.message)
+        raise ValueError("Die KI-Analyse ist gerade nicht erreichbar. Bitte versuche es erneut.")
+    except anthropic.APIConnectionError:
+        logger.error("Keine Verbindung zur Claude API")
+        raise ValueError("Die KI-Analyse ist gerade nicht erreichbar. Bitte versuche es erneut.")
 
-    # Validate & recalculate score from teilscores if present
-    if "teilscores" in result:
-        ts = result["teilscores"]
-        result["score"] = sum(ts.get(k, 0) for k in ["haltung", "gelenke", "rom", "bewegungsfluss", "gesamteindruck"])
+    _log_usage(response, exercise_type)
+
+    if response.stop_reason == "refusal":
+        logger.warning("Analyse abgelehnt: %s", response.stop_details)
+        raise ValueError("Dieses Video konnte nicht analysiert werden. Bitte lade ein anderes Übungsvideo hoch.")
+    if response.stop_reason == "max_tokens" or response.parsed_output is None:
+        raise ValueError("Die KI-Analyse konnte nicht verarbeitet werden. Bitte versuche es erneut.")
+
+    result = response.parsed_output.model_dump()
+
+    # Teilscores auf 0-20 begrenzen, Gesamtscore selbst berechnen (max. 99 laut Regel)
+    ts = result["teilscores"]
+    for k in TEILSCORE_KEYS:
+        ts[k] = max(0, min(20, int(ts[k])))
+    result["score"] = min(99, sum(ts[k] for k in TEILSCORE_KEYS))
 
     return result
+
+
+def _log_usage(response, exercise_type: str) -> None:
+    """Loggt Tokens + geschätzte Kosten pro Analyse — so siehst du, was eine Analyse wirklich kostet."""
+    u = response.usage
+    cache_read = getattr(u, "cache_read_input_tokens", 0) or 0
+    cache_write = getattr(u, "cache_creation_input_tokens", 0) or 0
+    cost = (
+        u.input_tokens * PRICE_INPUT
+        + u.output_tokens * PRICE_OUTPUT
+        + cache_read * PRICE_CACHE_READ
+        + cache_write * PRICE_CACHE_WRITE
+    ) / 1_000_000
+    logger.info(
+        "Analyse %s | in=%d out=%d cache_read=%d cache_write=%d | ~$%.4f",
+        exercise_type, u.input_tokens, u.output_tokens, cache_read, cache_write, cost,
+    )

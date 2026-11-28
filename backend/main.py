@@ -1,3 +1,4 @@
+import logging
 import os
 
 from dotenv import load_dotenv
@@ -11,6 +12,7 @@ from routers.history import router as history_router
 from routers.payment import router as payment_router
 
 load_dotenv(override=True)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 app = FastAPI(title="Repvio API", version="1.0.0")
 
