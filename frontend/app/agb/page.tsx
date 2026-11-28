@@ -27,12 +27,12 @@ export default function AGBPage() {
 
         <h2 className="text-lg font-semibold mt-8 mb-3">4. Abonnements und Zahlungen</h2>
         <p className="text-zinc-400 text-sm leading-relaxed">
-          Repvio bietet kostenpflichtige Abonnements (Pro, Elite) an. Die Abrechnung erfolgt monatlich über Stripe. Abonnements verlängern sich automatisch, sofern sie nicht vor dem nächsten Abrechnungszeitraum gekündigt werden. Zur Kündigung wende dich an support@repvio.app.
+          Repvio bietet kostenpflichtige Abonnements (Pro, Elite) an. Die Abrechnung erfolgt monatlich über Stripe. Abonnements verlängern sich automatisch, sofern sie nicht vor dem nächsten Abrechnungszeitraum gekündigt werden. Zur Kündigung wende dich an repvio.app@gmail.com.
         </p>
 
         <h2 className="text-lg font-semibold mt-8 mb-3">5. Widerrufsrecht</h2>
         <p className="text-zinc-400 text-sm leading-relaxed">
-          Verbraucher haben das Recht, innerhalb von 14 Tagen ohne Angabe von Gründen zu widerrufen. Das Widerrufsrecht erlischt bei digitalen Inhalten, sobald mit der Ausführung begonnen wurde und der Verbraucher ausdrücklich zugestimmt hat. Zur Ausübung des Widerrufs wende dich an support@repvio.app.
+          Verbraucher haben das Recht, innerhalb von 14 Tagen ohne Angabe von Gründen zu widerrufen. Das Widerrufsrecht erlischt bei digitalen Inhalten, sobald mit der Ausführung begonnen wurde und der Verbraucher ausdrücklich zugestimmt hat. Zur Ausübung des Widerrufs wende dich an repvio.app@gmail.com.
         </p>
 
         <h2 className="text-lg font-semibold mt-8 mb-3">6. Nutzungsrechte</h2>

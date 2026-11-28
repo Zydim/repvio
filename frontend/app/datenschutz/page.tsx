@@ -26,7 +26,7 @@ export default function DatenschutzPage() {
               Ziyad Issa Mohaman<br />
               Hinter der Platte 2<br />
               35463 Fernwald<br />
-              E-Mail: kontakt@repvio.de
+              E-Mail: repvio.app@gmail.com
             </p>
           </section>
 
@@ -102,13 +102,13 @@ export default function DatenschutzPage() {
               <li>Datenübertragbarkeit (Art. 20 DSGVO)</li>
               <li>Widerspruch gegen die Verarbeitung (Art. 21 DSGVO)</li>
             </ul>
-            <p className="mt-2">Zur Ausübung Ihrer Rechte wenden Sie sich an: kontakt@repvio.de</p>
+            <p className="mt-2">Zur Ausübung Ihrer Rechte wenden Sie sich an: repvio.app@gmail.com</p>
           </section>
 
           <section>
             <h2 className="text-base font-semibold text-zinc-200 mb-2">9. Datenlöschung</h2>
             <p>
-              Wenn Sie Ihr Konto löschen möchten, kontaktieren Sie uns unter kontakt@repvio.de.
+              Wenn Sie Ihr Konto löschen möchten, kontaktieren Sie uns unter repvio.app@gmail.com.
               Wir löschen dann alle Ihre personenbezogenen Daten, einschließlich Trainingshistorie und hochgeladene Videos.
             </p>
           </section>

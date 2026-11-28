@@ -85,8 +85,8 @@ export default function AccountPage() {
           {plan !== "free" && (
             <p className="text-xs text-zinc-500">
               Um dein Abo zu kündigen, kontaktiere uns:{" "}
-              <a href="mailto:support@repvio.app" className="text-zinc-300 underline">
-                support@repvio.app
+              <a href="mailto:repvio.app@gmail.com" className="text-zinc-300 underline">
+                repvio.app@gmail.com
               </a>
             </p>
           )}
@@ -114,7 +114,7 @@ export default function AccountPage() {
                   await cancelSubscription(session?.user?.email ?? "");
                   setMessage("Abo wird zum Ende des Abrechnungszeitraums gekündigt.");
                 } catch {
-                  setMessage("Fehler beim Kündigen. Bitte kontaktiere support@repvio.app");
+                  setMessage("Fehler beim Kündigen. Bitte kontaktiere repvio.app@gmail.com");
                 } finally {
                   setCancelLoading(false);
                 }
@@ -135,7 +135,7 @@ export default function AccountPage() {
               <p className="text-sm font-medium text-white mb-1">Konto löschen</p>
               <p className="text-xs text-zinc-500">
                 {plan === "beta"
-                  ? "Beta-Accounts können nicht selbst gelöscht werden. Wende dich an support@repvio.app"
+                  ? "Beta-Accounts können nicht selbst gelöscht werden. Wende dich an repvio.app@gmail.com"
                   : "Alle Daten und Analysen werden dauerhaft gelöscht."}
               </p>
             </div>

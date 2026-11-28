@@ -23,7 +23,7 @@ export default function ImpressumPage() {
 
           <section>
             <h2 className="text-base font-semibold text-zinc-200 mb-2">Kontakt</h2>
-            <p>E-Mail: kontakt@repvio.de</p>
+            <p>E-Mail: repvio.app@gmail.com</p>
           </section>
 
           <section>
