@@ -1,26 +1,31 @@
 import Link from "next/link";
 
+const LINKS = [
+  { href: "/kuendigen", label: "Verträge hier kündigen" },
+  { href: "/impressum", label: "Impressum" },
+  { href: "/datenschutz", label: "Datenschutz" },
+  { href: "/agb", label: "AGB" },
+];
+
 export default function Footer() {
   return (
-    <footer className="border-t border-zinc-800 py-6 md:py-8 px-4 md:px-8 mt-auto">
-      <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <span className="text-sm text-zinc-500">&copy; 2026 Repvio. Alle Rechte vorbehalten.</span>
-          <span className="text-xs text-zinc-600">Technik-Analyse · Kein Ersatz für medizinische Beratung</span>
+    <footer className="mt-auto border-t border-line">
+      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 md:flex-row md:items-end md:justify-between md:px-8">
+        <div>
+          <p className="font-display text-xl font-extrabold uppercase text-chalk">Repvio</p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Technik-Analyse für Kraftsport · Kein Ersatz für medizinische Beratung
+          </p>
         </div>
-        <div className="flex flex-wrap justify-center gap-x-6 gap-y-2">
-          <Link href="/kuendigen" className="text-sm text-zinc-500 hover:text-zinc-300 transition-colors">
-            Verträge hier kündigen
-          </Link>
-          <Link href="/impressum" className="text-sm text-zinc-500 hover:text-zinc-300 transition-colors">
-            Impressum
-          </Link>
-          <Link href="/datenschutz" className="text-sm text-zinc-500 hover:text-zinc-300 transition-colors">
-            Datenschutz
-          </Link>
-          <Link href="/agb" className="text-sm text-zinc-500 hover:text-zinc-300 transition-colors">
-            AGB
-          </Link>
+        <div className="flex flex-col gap-3 md:items-end">
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {LINKS.map((l) => (
+              <Link key={l.href} href={l.href} className="text-sm text-zinc-400 hover:text-chalk transition-colors">
+                {l.label}
+              </Link>
+            ))}
+          </div>
+          <p className="font-mono text-[11px] text-zinc-600">© 2026 Repvio</p>
         </div>
       </div>
     </footer>

@@ -12,7 +12,7 @@ const PLAN_STYLES: Record<string, { label: string; classes: string }> = {
   },
   beta: {
     label: "Beta",
-    classes: "bg-[#0066ff]/10 text-[#4d94ff] border-[#0066ff]/30",
+    classes: "bg-signal/10 text-signal-soft border-signal/30",
   },
   pro: {
     label: "Pro",

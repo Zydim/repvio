@@ -28,8 +28,8 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#08080f] flex flex-col items-center justify-center px-6">
-      <Link href="/" className="text-xl font-extrabold tracking-tight mb-10 text-white">
+    <div className="min-h-screen bg-ink flex flex-col items-center justify-center px-6">
+      <Link href="/" className="font-display text-3xl font-extrabold uppercase mb-10 text-chalk">
         Repvio
       </Link>
 
@@ -47,7 +47,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-[#0066ff] transition-colors"
+              className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-signal transition-colors"
               placeholder="deine@email.de"
             />
           </div>
@@ -58,7 +58,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-[#0066ff] transition-colors"
+              className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-signal transition-colors"
               placeholder="••••••••"
             />
           </div>
@@ -76,7 +76,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl font-bold text-sm text-white bg-[#0066ff] hover:bg-[#0052cc] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-full py-3 rounded-xl font-bold text-sm text-ink bg-signal hover:bg-signal-strong transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {loading ? "Anmelden..." : "Anmelden"}
           </button>
@@ -87,7 +87,7 @@ export default function LoginPage() {
             <div className="w-full border-t border-white/8" />
           </div>
           <div className="relative flex justify-center text-xs">
-            <span className="bg-[#08080f] px-3 text-zinc-600">oder</span>
+            <span className="bg-ink px-3 text-zinc-600">oder</span>
           </div>
         </div>
 

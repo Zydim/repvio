@@ -82,7 +82,7 @@ export default function DashboardPage() {
           </p>
           {feedbackSuccess ? (
             <div className="bg-emerald-950/50 border border-emerald-800 rounded-xl px-4 py-3">
-              <p className="text-emerald-300 text-sm">✓ Danke für dein Feedback!</p>
+              <p className="text-good text-sm">Danke für dein Feedback!</p>
             </div>
           ) : (
             <form onSubmit={handleFeedbackSubmit} className="space-y-3">
@@ -99,7 +99,7 @@ export default function DashboardPage() {
                 <button
                   type="submit"
                   disabled={!feedbackText.trim() || feedbackSending}
-                  className="px-5 py-2 text-white text-sm font-bold rounded-xl bg-[#0066ff] hover:bg-[#0052cc] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="px-5 py-2 text-ink text-sm font-bold rounded-xl bg-signal hover:bg-signal-strong transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {feedbackSending ? "Wird gesendet..." : "Feedback senden"}
                 </button>

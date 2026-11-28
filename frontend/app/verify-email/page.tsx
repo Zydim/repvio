@@ -54,7 +54,7 @@ function VerifyEmailContent() {
 
         {status === "success" && (
           <>
-            <div className="text-4xl mb-4">✓</div>
+            <p className="font-mono text-xs uppercase tracking-wider text-good mb-4">Bestätigt</p>
             <h1 className="text-2xl font-bold mb-2">Bestätigt!</h1>
             <p className="text-zinc-400 text-sm mb-8">{message}</p>
             <Link
@@ -68,7 +68,7 @@ function VerifyEmailContent() {
 
         {status === "error" && (
           <>
-            <div className="text-4xl mb-4">✗</div>
+            <p className="font-mono text-xs uppercase tracking-wider text-low mb-4">Fehlgeschlagen</p>
             <h1 className="text-2xl font-bold mb-2">Fehler</h1>
             <p className="text-zinc-400 text-sm mb-8">{message}</p>
             <Link

@@ -10,7 +10,7 @@ import { getUserPlan, cancelSubscription, deleteAccount } from "@/lib/api";
 
 const PLAN_INFO: Record<string, { label: string; color: string; limit: string }> = {
   free: { label: "Free", color: "text-zinc-400 bg-zinc-800 border-zinc-700", limit: "3 Analysen / Monat" },
-  beta: { label: "Beta", color: "text-[#4d94ff] bg-[#0066ff]/10 border-[#0066ff]/30", limit: "10 Analysen / Monat" },
+  beta: { label: "Beta", color: "text-signal-soft bg-signal/10 border-signal/30", limit: "10 Analysen / Monat" },
   pro: { label: "Pro", color: "text-blue-300 bg-blue-950 border-blue-800", limit: "30 Analysen / Monat" },
   elite: { label: "Elite", color: "text-amber-300 bg-amber-950 border-amber-800", limit: "100 Analysen / Monat" },
 };
@@ -76,7 +76,7 @@ export default function AccountPage() {
             {plan === "free" && (
               <Link
                 href="/pricing"
-                className="text-sm text-white px-4 py-2 rounded-xl font-bold bg-[#0066ff] hover:bg-[#0052cc] transition-colors"
+                className="text-sm text-ink px-4 py-2 rounded-xl font-bold bg-signal hover:bg-signal-strong transition-colors"
               >
                 Upgraden
               </Link>

@@ -12,7 +12,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Ext({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="text-[#4d94ff] hover:text-white transition-colors">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="text-signal-soft hover:text-white transition-colors">
       {children}
     </a>
   );

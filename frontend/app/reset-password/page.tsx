@@ -7,7 +7,7 @@ import { resetPassword } from "@/lib/api";
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#08080f]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-ink" />}>
       <ResetPasswordContent />
     </Suspense>
   );
@@ -40,8 +40,8 @@ function ResetPasswordContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#08080f] flex flex-col items-center justify-center px-4 md:px-6">
-      <Link href="/" className="text-xl font-extrabold tracking-tight mb-10 text-white">
+    <div className="min-h-screen bg-ink flex flex-col items-center justify-center px-4 md:px-6">
+      <Link href="/" className="font-display text-3xl font-extrabold uppercase mb-10 text-chalk">
         Repvio
       </Link>
 
@@ -54,7 +54,7 @@ function ResetPasswordContent() {
             <p className="text-emerald-300 text-sm font-medium mb-3">Passwort wurde erfolgreich zurückgesetzt!</p>
             <Link
               href="/login"
-              className="inline-block px-6 py-2.5 rounded-xl text-sm font-bold text-white bg-[#0066ff] hover:bg-[#0052cc] transition-colors"
+              className="inline-block px-6 py-2.5 rounded-xl text-sm font-bold text-ink bg-signal hover:bg-signal-strong transition-colors"
             >
               Jetzt anmelden
             </Link>
@@ -68,7 +68,7 @@ function ResetPasswordContent() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-[#0066ff] transition-colors"
+                className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-signal transition-colors"
                 placeholder="••••••••"
               />
             </div>
@@ -79,7 +79,7 @@ function ResetPasswordContent() {
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 required
-                className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-[#0066ff] transition-colors"
+                className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-signal transition-colors"
                 placeholder="••••••••"
               />
             </div>
@@ -89,7 +89,7 @@ function ResetPasswordContent() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-xl font-bold text-sm text-white bg-[#0066ff] hover:bg-[#0052cc] transition-colors disabled:opacity-40"
+              className="w-full py-3 rounded-xl font-bold text-sm text-ink bg-signal hover:bg-signal-strong transition-colors disabled:opacity-40"
             >
               {loading ? "Speichern..." : "Passwort speichern"}
             </button>

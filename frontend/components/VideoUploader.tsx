@@ -131,21 +131,21 @@ export default function VideoUploader({
       {/* Dropzone */}
       <div
         {...getRootProps()}
-        className={`border-2 border-dashed rounded-2xl p-10 text-center cursor-pointer transition-all ${
+        className={`border border-dashed p-10 text-center cursor-pointer transition-colors ${
           isDragActive
-            ? "border-[#0066ff] bg-[#0066ff]/10"
-            : "border-white/10 hover:border-[#0066ff]/50 bg-white/3"
+            ? "border-signal bg-signal/10"
+            : "border-zinc-600 hover:border-chalk bg-surface"
         }`}
       >
         <input {...getInputProps()} />
-        <Upload className="w-8 h-8 mx-auto mb-3 text-zinc-500" />
+        <Upload className="w-6 h-6 mx-auto mb-4 text-signal" />
         {isDragActive ? (
           <p className="text-zinc-300">Video hier ablegen...</p>
         ) : (
           <div>
-            <p className="text-zinc-300 mb-1">Video hierher ziehen</p>
-            <p className="text-xs text-zinc-500">oder klicken zum Auswählen</p>
-            <p className="text-xs text-zinc-600 mt-2">.mp4 oder .mov · max. 15 Sekunden · 2–3 Wiederholungen</p>
+            <p className="text-chalk font-medium mb-1">Video hierher ziehen</p>
+            <p className="text-sm text-zinc-400">oder klicken zum Auswählen</p>
+            <p className="font-mono text-[11px] text-zinc-500 mt-4">.mp4 oder .mov · max. 15 Sekunden · 2–3 Wiederholungen</p>
           </div>
         )}
       </div>
@@ -162,7 +162,7 @@ export default function VideoUploader({
       <button
         type="button"
         onClick={() => cameraInputRef.current?.click()}
-        className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-white/10 bg-white/3 text-zinc-400 hover:border-white/25 hover:text-zinc-200 text-sm transition-all"
+        className="w-full flex items-center justify-center gap-2 py-3 rounded-md border border-line text-zinc-300 hover:border-chalk hover:text-chalk text-sm transition-colors"
       >
         <Camera className="w-4 h-4" />
         Direkt mit Kamera aufnehmen
@@ -170,7 +170,7 @@ export default function VideoUploader({
 
       {/* Selected file */}
       {file && (
-        <div className="flex items-center justify-between bg-white/4 border border-white/10 rounded-xl px-4 py-3">
+        <div className="flex items-center justify-between border border-line bg-surface px-4 py-3">
           <div className="flex items-center gap-3">
             <FileVideo className="w-5 h-5 text-zinc-400 shrink-0" />
             <div>
@@ -181,7 +181,7 @@ export default function VideoUploader({
                 {formatBytes(file.size)}
                 {videoDuration !== null && (
                   <span className={videoDuration > MAX_DURATION ? "text-red-400 ml-2 font-medium" : "text-zinc-500 ml-2"}>
-                    · {videoDuration.toFixed(1)}s{videoDuration > MAX_DURATION ? " ⚠ zu lang (max. 15s)" : ""}
+                    · {videoDuration.toFixed(1)}s{videoDuration > MAX_DURATION ? " — zu lang (max. 15 s)" : ""}
                   </span>
                 )}
               </p>
@@ -201,12 +201,12 @@ export default function VideoUploader({
 
       {/* Error */}
       {error && (
-        <div className="text-sm text-red-400 bg-red-950/40 border border-red-800/50 rounded-lg px-4 py-3">
+        <div className="text-sm text-low border-l-2 border-low bg-low/10 px-4 py-3">
           <p>{error}</p>
           {limitReached && (
             <Link
               href="/pricing"
-              className="inline-flex items-center gap-1 mt-2 text-white bg-white/10 hover:bg-white/20 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+              className="inline-flex items-center gap-1 mt-3 text-ink bg-chalk hover:bg-white px-4 py-2 rounded-md text-sm font-semibold transition-colors"
             >
               Jetzt upgraden
               <ArrowUpRight className="w-4 h-4" />
@@ -219,29 +219,29 @@ export default function VideoUploader({
       {loading && (
         <div className="space-y-4">
           {/* Scanner box */}
-          <div className="relative rounded-2xl border-2 animate-pulse-border bg-zinc-900 overflow-hidden px-5 py-6">
+          <div className="relative border animate-pulse-border bg-surface overflow-hidden px-5 py-7">
             {/* Scan beam */}
-            <div className="animate-scan absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-transparent via-emerald-400/30 to-transparent pointer-events-none" />
+            <div className="animate-scan absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-transparent via-signal/25 to-transparent pointer-events-none" />
             {/* Corner brackets */}
-            <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-emerald-400 rounded-tl" />
-            <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-emerald-400 rounded-tr" />
-            <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-emerald-400 rounded-bl" />
-            <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-emerald-400 rounded-br" />
+            <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-signal" />
+            <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-signal" />
+            <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-signal" />
+            <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-signal" />
             {/* Content */}
             <div className="text-center">
-              <p className="text-[#4d94ff] text-xs font-mono tracking-widest uppercase mb-1">Wird analysiert</p>
+              <p className="text-signal text-[11px] font-mono tracking-[0.18em] uppercase mb-2">Wird bewertet</p>
               <p className="text-zinc-200 text-sm font-medium">{progressLabel}</p>
             </div>
           </div>
           {/* Progress bar */}
           <div className="space-y-1.5">
-            <div className="flex justify-between text-xs text-zinc-400">
+            <div className="flex justify-between font-mono text-xs text-zinc-400 tabular">
               <span>{progress}%</span>
-              <span>{progress < 100 ? "läuft..." : "✓ fertig"}</span>
+              <span>{progress < 100 ? "läuft..." : "fertig"}</span>
             </div>
-            <div className="w-full bg-zinc-800 rounded-full h-1.5 overflow-hidden">
+            <div className="w-full bg-zinc-800 h-1 overflow-hidden">
               <div
-                className="h-1.5 rounded-full bg-emerald-400 transition-all duration-700 ease-out"
+                className="h-1 bg-signal transition-all duration-700 ease-out"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -253,9 +253,9 @@ export default function VideoUploader({
       <button
         onClick={handleAnalyze}
         disabled={!file || loading || !exerciseType || (videoDuration !== null && videoDuration > MAX_DURATION)}
-        className="w-full py-3 rounded-xl font-bold text-sm text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed bg-[#0066ff] hover:bg-[#0052cc]"
+        className="w-full py-3.5 rounded-md font-semibold text-base text-ink transition-colors disabled:opacity-30 disabled:cursor-not-allowed bg-signal hover:bg-signal-soft"
       >
-        {loading ? "Analysiere..." : "Analysieren"}
+        {loading ? "Wird analysiert…" : "Technik analysieren"}
       </button>
     </div>
   );

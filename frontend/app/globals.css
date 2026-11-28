@@ -1,23 +1,80 @@
 @import "tailwindcss";
 
-:root {
-  --background: #08080f;
-  --foreground: #f4f4f5;
-  --accent: #0066ff;
-  --accent-hover: #0052cc;
+/*
+  Repvio — "Kampfrichter-Bogen"
+  Warmes Gummiboden-Schwarz, Kreide-Weiß, ein Signal-Orange (Hantelscheibe / Wettkampf-Markierung).
+  Die zinc-Skala wird global auf warme Neutraltöne umgebogen, damit alle Seiten dieselbe Welt teilen.
+*/
+
+@theme {
+  /* Warme Neutralskala (ersetzt das kalte Tailwind-zinc überall) */
+  --color-zinc-50: #f7f5f0;
+  --color-zinc-100: #ece8df;
+  --color-zinc-200: #d9d4c8;
+  --color-zinc-300: #bdb7aa;
+  --color-zinc-400: #9a9488;
+  --color-zinc-500: #77726a;
+  --color-zinc-600: #57534c;
+  --color-zinc-700: #3a3833;
+  --color-zinc-800: #26241f;
+  --color-zinc-900: #1a1916;
+  --color-zinc-950: #11100e;
+
+  --color-ink: #11100e;
+  --color-surface: #1a1916;
+  --color-line: #2c2a25;
+  --color-chalk: #ece8df;
+  --color-signal: #ff5b1f;
+  --color-signal-strong: #e84a10;
+  --color-signal-soft: #ff8a5c;
+
+  /* Bewertungs-Semantik: gedämpft statt Ampel */
+  --color-good: #8fbf6a;
+  --color-mid: #e0b24a;
+  --color-low: #e0583f;
+
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-display: var(--font-archivo), var(--font-plex-sans), sans-serif;
+
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.625rem;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root {
+  --background: #11100e;
+  --foreground: #ece8df;
+  color-scheme: dark;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "ss02";
+}
+
+::selection {
+  background: var(--color-signal);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 2px;
+}
+
+/* Schmale Plakat-Schrift für Überschriften */
+.font-display {
+  font-family: var(--font-display);
+  font-stretch: 68%;
+  font-variation-settings: "wdth" 68;
+  letter-spacing: -0.01em;
+}
+
+/* Tabellarische Zahlen für Scores */
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 @keyframes scan {
@@ -32,10 +89,17 @@ body {
 }
 
 @keyframes pulse-border {
-  0%, 100% { border-color: rgba(52, 211, 153, 0.4); }
-  50% { border-color: rgba(52, 211, 153, 0.9); }
+  0%, 100% { border-color: rgba(255, 91, 31, 0.35); }
+  50% { border-color: rgba(255, 91, 31, 0.9); }
 }
 
 .animate-pulse-border {
   animation: pulse-border 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-scan,
+  .animate-pulse-border {
+    animation: none;
+  }
 }

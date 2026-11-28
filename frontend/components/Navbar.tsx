@@ -3,58 +3,75 @@
 import { useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import PlanBadge from "@/components/PlanBadge";
+
+function Wordmark() {
+  return (
+    <Link href="/" className="flex items-baseline gap-1.5 text-chalk" aria-label="Repvio Startseite">
+      <span className="font-display text-[26px] leading-none font-extrabold uppercase tracking-tight">Repvio</span>
+      <span className="h-2 w-2 bg-signal translate-y-[-2px]" aria-hidden />
+    </Link>
+  );
+}
 
 export default function Navbar() {
   const { data: session } = useSession();
   const isLoggedIn = !!session?.user;
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+
+  const links = isLoggedIn
+    ? [
+        { href: "/analyze", label: "Analysieren" },
+        { href: "/dashboard", label: "Verlauf" },
+        { href: "/account", label: "Account" },
+      ]
+    : [{ href: "/pricing", label: "Preise" }];
+
+  const linkCls = (href: string) =>
+    `text-sm transition-colors ${pathname === href ? "text-chalk" : "text-zinc-400 hover:text-chalk"}`;
 
   return (
-    <nav className="border-b border-white/8 bg-[#08080f]/90 backdrop-blur-md sticky top-0 z-50">
-      <div className="flex items-center justify-between px-4 md:px-8 py-4">
-        <Link href="/" className="text-xl font-extrabold tracking-tight text-white">
-          Repvio
-        </Link>
+    <nav className="sticky top-0 z-50 border-b border-line bg-ink/92 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 md:px-8 h-16">
+        <Wordmark />
 
-        {/* Desktop Nav */}
-        <div className="hidden md:flex items-center gap-4">
+        {/* Desktop */}
+        <div className="hidden md:flex items-center gap-7">
+          {links.map((l) => (
+            <Link key={l.href} href={l.href} className={linkCls(l.href)}>
+              {l.label}
+            </Link>
+          ))}
           {isLoggedIn && <PlanBadge />}
-          {isLoggedIn && (
-            <Link href="/dashboard" className="text-sm text-zinc-400 hover:text-white transition-colors">
-              Dashboard
-            </Link>
-          )}
-          {isLoggedIn && (
-            <Link href="/account" className="text-sm text-zinc-400 hover:text-white transition-colors">
-              Account
-            </Link>
-          )}
-          <Link
-            href="/analyze"
-            className="text-sm bg-[#0066ff] hover:bg-[#0052cc] text-white px-4 py-1.5 rounded-full font-semibold transition-colors duration-200"
-          >
-            Analysieren
-          </Link>
           {isLoggedIn ? (
             <button
               onClick={() => signOut({ callbackUrl: "/" })}
-              className="text-sm text-zinc-500 hover:text-zinc-300 transition-colors"
+              className="text-sm text-zinc-500 hover:text-chalk transition-colors"
             >
               Abmelden
             </button>
           ) : (
-            <Link href="/login" className="text-sm text-zinc-400 hover:text-zinc-100 transition-colors">
-              Anmelden
-            </Link>
+            <>
+              <Link href="/login" className={linkCls("/login")}>
+                Anmelden
+              </Link>
+              <Link
+                href="/login"
+                className="text-sm font-semibold bg-chalk text-ink px-4 py-2 rounded-md hover:bg-white transition-colors"
+              >
+                Kostenlos starten
+              </Link>
+            </>
           )}
         </div>
 
-        {/* Mobile Hamburger */}
+        {/* Mobile */}
         <button
           onClick={() => setOpen(!open)}
-          className="md:hidden p-2 text-zinc-400 hover:text-zinc-100"
+          className="md:hidden -mr-2 p-2 text-zinc-300 hover:text-chalk"
           aria-label={open ? "Menü schließen" : "Menü öffnen"}
           aria-expanded={open}
           aria-controls="mobile-menu"
@@ -63,38 +80,34 @@ export default function Navbar() {
         </button>
       </div>
 
-      {/* Mobile Menu */}
       {open && (
-        <div id="mobile-menu" className="md:hidden border-t border-white/8 px-4 py-4 space-y-3 bg-[#08080f]/95 backdrop-blur-md">
+        <div id="mobile-menu" className="md:hidden border-t border-line bg-ink px-4 pb-6 pt-2">
           {isLoggedIn && (
-            <div className="pb-2">
+            <div className="py-3">
               <PlanBadge />
             </div>
           )}
-          {isLoggedIn && (
-            <Link href="/dashboard" onClick={() => setOpen(false)} className="block text-sm text-zinc-400 hover:text-zinc-100 py-2">
-              Dashboard
+          {[...links, ...(isLoggedIn ? [] : [{ href: "/login", label: "Anmelden" }])].map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              onClick={() => setOpen(false)}
+              className="flex items-center justify-between border-b border-line py-4 font-display text-2xl font-bold uppercase text-chalk"
+            >
+              {l.label}
+              <span className="text-signal text-base">→</span>
             </Link>
-          )}
+          ))}
           {isLoggedIn && (
-            <Link href="/account" onClick={() => setOpen(false)} className="block text-sm text-zinc-400 hover:text-zinc-100 py-2">
-              Account
-            </Link>
-          )}
-          <Link href="/analyze" onClick={() => setOpen(false)} className="block text-sm text-zinc-400 hover:text-zinc-100 py-2">
-            Analysieren
-          </Link>
-          {isLoggedIn ? (
             <button
-              onClick={() => { setOpen(false); signOut({ callbackUrl: "/" }); }}
-              className="block text-sm text-zinc-500 hover:text-zinc-300 py-2"
+              onClick={() => {
+                setOpen(false);
+                signOut({ callbackUrl: "/" });
+              }}
+              className="mt-4 text-sm text-zinc-500 hover:text-chalk"
             >
               Abmelden
             </button>
-          ) : (
-            <Link href="/login" onClick={() => setOpen(false)} className="block text-sm text-zinc-400 hover:text-zinc-100 py-2">
-              Anmelden
-            </Link>
           )}
         </div>
       )}

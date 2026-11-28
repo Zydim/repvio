@@ -25,8 +25,8 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#08080f] flex flex-col items-center justify-center px-4 md:px-6">
-      <Link href="/" className="text-xl font-extrabold tracking-tight mb-10 text-white">
+    <div className="min-h-screen bg-ink flex flex-col items-center justify-center px-4 md:px-6">
+      <Link href="/" className="font-display text-3xl font-extrabold uppercase mb-10 text-chalk">
         Repvio
       </Link>
 
@@ -42,7 +42,7 @@ export default function ForgotPasswordPage() {
               Falls ein Konto mit dieser E-Mail existiert, wurde ein Reset-Link gesendet.
             </p>
             <p className="text-zinc-500 text-xs mb-4">Prüfe deinen Posteingang (und Spam-Ordner).</p>
-            <Link href="/login" className="text-sm text-[#4d94ff] hover:text-white transition-colors">
+            <Link href="/login" className="text-sm text-signal-soft hover:text-white transition-colors">
               Zurück zum Login
             </Link>
           </div>
@@ -55,7 +55,7 @@ export default function ForgotPasswordPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-[#0066ff] transition-colors"
+                className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-signal transition-colors"
                 placeholder="deine@email.de"
               />
             </div>
@@ -65,7 +65,7 @@ export default function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-xl font-bold text-sm text-white bg-[#0066ff] hover:bg-[#0052cc] transition-colors disabled:opacity-40"
+              className="w-full py-3 rounded-xl font-bold text-sm text-ink bg-signal hover:bg-signal-strong transition-colors disabled:opacity-40"
             >
               {loading ? "Senden..." : "Reset-Link senden"}
             </button>

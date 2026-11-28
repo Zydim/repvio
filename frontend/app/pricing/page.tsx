@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useSession } from "next-auth/react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Check, Zap, Crown, ArrowLeft } from "lucide-react";
+import { Check, ArrowLeft } from "lucide-react";
 import { createCheckoutSession, verifyCheckoutSession, getUserPlan, changePlan } from "@/lib/api";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -21,7 +21,6 @@ const PLANS = [
       "Trainingshistorie",
     ],
     cta: "Kostenlos",
-    icon: Zap,
   },
   {
     id: "pro",
@@ -35,7 +34,6 @@ const PLANS = [
       "Prioritäts-Analyse",
     ],
     cta: "Pro wählen",
-    icon: Zap,
     popular: true,
   },
   {
@@ -51,7 +49,6 @@ const PLANS = [
       "Früher Zugang zu neuen Features",
     ],
     cta: "Elite wählen",
-    icon: Crown,
   },
 ];
 
@@ -169,87 +166,70 @@ function PricingContent() {
     }
   }
 
+  const statusBox = "py-3 rounded-md text-center text-sm border";
+
   return (
-    <div className="min-h-screen bg-zinc-950 flex flex-col">
+    <div className="min-h-screen bg-ink flex flex-col">
       <Navbar />
 
-      <main className="max-w-5xl mx-auto px-4 md:px-6 py-10 md:py-16 flex-1">
-        {/* Success / Cancel Banner */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 md:px-8 md:py-16">
         {success && (
-          <div className="mb-8 bg-emerald-950/50 border border-emerald-800 rounded-xl px-4 md:px-6 py-4 text-center">
-            <p className="text-emerald-300 font-medium text-sm md:text-base">
-              Zahlung erfolgreich! Dein Plan wurde aktualisiert.
-            </p>
-            <Link
-              href="/analyze"
-              className="text-sm text-emerald-400 underline mt-1 inline-block"
-            >
+          <div className="mb-8 border-l-2 border-good bg-good/10 px-5 py-4">
+            <p className="font-medium text-good">Zahlung erfolgreich — dein Plan wurde aktualisiert.</p>
+            <Link href="/analyze" className="mt-1 inline-block text-sm text-chalk underline underline-offset-4">
               Jetzt analysieren
             </Link>
           </div>
         )}
         {canceled && (
-          <div className="mb-8 bg-amber-950/50 border border-amber-800 rounded-xl px-4 md:px-6 py-4 text-center">
-            <p className="text-amber-300 font-medium text-sm md:text-base">
-              Zahlung abgebrochen. Du kannst es jederzeit erneut versuchen.
-            </p>
+          <div className="mb-8 border-l-2 border-mid bg-mid/10 px-5 py-4">
+            <p className="text-mid">Zahlung abgebrochen. Du kannst es jederzeit erneut versuchen.</p>
           </div>
         )}
 
-        {/* Early Bird Banner */}
-        <div className="mb-8 bg-gradient-to-r from-amber-950/60 to-orange-950/60 border border-amber-800/60 rounded-xl px-4 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="text-lg">🔥</span>
-            <div>
-              <p className="text-amber-300 font-semibold text-sm">Early Bird Angebot — nur für die ersten 100 User</p>
-              <p className="text-amber-400/70 text-xs">Pro für 7,99€ statt 9,99€ / Monat</p>
-            </div>
+        <div className="mb-12 grid gap-6 md:grid-cols-[1fr_auto] md:items-end">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-[0.18em] text-zinc-500 mb-3">Preise</p>
+            <h1 className="font-display text-5xl md:text-7xl font-extrabold uppercase leading-[0.88]">
+              Wähle deinen
+              <br />
+              Plan
+            </h1>
+            <p className="mt-5 text-zinc-400 md:text-lg">Mehr Analysen, bessere Technik, schnellere Fortschritte.</p>
           </div>
-          <span className="text-amber-300 text-xs font-bold whitespace-nowrap border border-amber-700 px-2 py-1 rounded-full">-20%</span>
+          <div className="border-l-2 border-signal pl-4 max-w-xs">
+            <p className="font-mono text-[11px] uppercase tracking-wider text-signal">Early Bird · erste 100 Nutzer</p>
+            <p className="mt-1 text-sm text-chalk">Pro für 7,99 € statt 9,99 € / Monat</p>
+          </div>
         </div>
 
-        <div className="text-center mb-10 md:mb-12">
-          <h1 className="text-2xl md:text-4xl font-bold mb-3">Wähle deinen Plan</h1>
-          <p className="text-zinc-400 text-sm md:text-lg">
-            Mehr Analysen, bessere Technik, schnellere Fortschritte.
-          </p>
-        </div>
-
-        {/* Pricing Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
-          {PLANS.map((plan) => (
+        <div className="grid border border-line md:grid-cols-3">
+          {PLANS.map((plan, idx) => (
             <div
               key={plan.id}
-              className={`relative rounded-2xl border p-6 md:p-8 flex flex-col ${
-                plan.popular
-                  ? "border-[#0066ff]/60 bg-white/4"
-                  : "border-white/8 bg-white/2"
+              className={`relative flex flex-col p-6 md:p-8 ${idx > 0 ? "border-t border-line md:border-t-0 md:border-l" : ""} ${
+                plan.popular ? "bg-surface" : ""
               }`}
             >
-              {plan.popular && (
-                <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#0066ff] text-white text-xs font-bold px-4 py-1 rounded-full">
-                  Beliebt
-                </div>
-              )}
+              {plan.popular && <span className="absolute inset-x-0 top-0 h-[3px] bg-signal" aria-hidden />}
 
-              <div className="mb-6">
-                <div className="flex items-center gap-2 mb-4">
-                  <plan.icon className="w-5 h-5 text-zinc-300" />
-                  <h3 className="text-lg font-semibold text-white">{plan.name}</h3>
+              <div className="mb-8">
+                <div className="mb-6 flex items-center justify-between">
+                  <h3 className="font-display text-3xl font-extrabold uppercase text-chalk">{plan.name}</h3>
+                  {plan.popular && (
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-signal">Beliebt</span>
+                  )}
                 </div>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-3xl md:text-4xl font-bold text-white">{plan.price}€</span>
-                  <span className="text-zinc-400 text-sm">{plan.period}</span>
-                </div>
+                <p className="flex items-baseline gap-2">
+                  <span className="font-display text-6xl font-extrabold text-chalk tabular">{plan.price}</span>
+                  <span className="text-zinc-400">€ {plan.period}</span>
+                </p>
               </div>
 
-              <ul className="space-y-3 mb-8 flex-1">
+              <ul className="mb-8 flex-1 divide-y divide-line border-y border-line">
                 {plan.features.map((feature) => (
-                  <li
-                    key={feature}
-                    className="flex items-start gap-2 text-sm text-zinc-300"
-                  >
-                    <Check className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+                  <li key={feature} className="flex items-start gap-3 py-2.5 text-sm text-zinc-300">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
                     {feature}
                   </li>
                 ))}
@@ -257,56 +237,51 @@ function PricingContent() {
 
               {plan.id === currentPlan && pendingPlan ? (
                 <div className="space-y-2">
-                  <div className="py-3 rounded-xl text-center text-sm font-medium text-zinc-500 bg-zinc-800/50 border border-zinc-700">
-                    Aktueller Plan · bis {pendingDate}
-                  </div>
+                  <div className={`${statusBox} border-line text-zinc-400`}>Aktueller Plan · bis {pendingDate}</div>
                   <button
                     onClick={() => handleChangePlan(plan.id, plan.name)}
                     disabled={loading !== null}
-                    className="w-full py-2 rounded-xl text-xs font-medium text-zinc-300 hover:text-white underline disabled:opacity-40"
+                    className="w-full py-2 text-sm text-zinc-300 underline underline-offset-4 hover:text-chalk disabled:opacity-40"
                   >
-                    {loading === plan.id ? "Wird abgebrochen..." : "Wechsel abbrechen & behalten"}
+                    {loading === plan.id ? "Wird abgebrochen…" : "Wechsel abbrechen & behalten"}
                   </button>
                 </div>
               ) : plan.id === currentPlan ? (
-                <div className="py-3 rounded-xl text-center text-sm font-medium text-zinc-500 bg-zinc-800/50 border border-zinc-700">
-                  Aktueller Plan
-                </div>
+                <div className={`${statusBox} border-line text-zinc-400`}>Aktueller Plan</div>
               ) : plan.id === pendingPlan ? (
-                <div className="py-3 rounded-xl text-center text-sm font-medium text-emerald-400 bg-emerald-950/30 border border-emerald-800/50">
-                  Vorgemerkt ab {pendingDate}
-                </div>
+                <div className={`${statusBox} border-good/50 text-good`}>Vorgemerkt ab {pendingDate}</div>
               ) : plan.id === "free" ? (
-                <div className="py-3 rounded-xl text-center text-sm font-medium text-zinc-500 bg-zinc-800/50 border border-zinc-700">
-                  {plan.cta}
-                </div>
+                <div className={`${statusBox} border-line text-zinc-500`}>{plan.cta}</div>
               ) : (
                 <button
-                  onClick={() =>
-                    hasPaidPlan ? handleChangePlan(plan.id, plan.name) : handleCheckout(plan.id)
-                  }
+                  onClick={() => (hasPaidPlan ? handleChangePlan(plan.id, plan.name) : handleCheckout(plan.id))}
                   disabled={loading !== null}
-                  className={`w-full py-3 rounded-xl text-sm font-semibold transition-all disabled:opacity-40 ${
+                  className={`w-full rounded-md py-3 text-sm font-semibold transition-colors disabled:opacity-40 ${
                     plan.popular
-                      ? "bg-[#0066ff] hover:bg-[#0052cc] text-white"
-                      : "bg-white/5 text-zinc-100 hover:bg-white/10 border border-white/10"
+                      ? "bg-signal text-ink hover:bg-signal-soft"
+                      : "border border-zinc-600 text-chalk hover:border-chalk"
                   }`}
                 >
                   {loading === plan.id
-                    ? hasPaidPlan ? "Wird umgestellt..." : "Weiterleitung..."
-                    : hasPaidPlan ? `Zu ${plan.name} wechseln` : plan.cta}
+                    ? hasPaidPlan
+                      ? "Wird umgestellt…"
+                      : "Weiterleitung…"
+                    : hasPaidPlan
+                    ? `Zu ${plan.name} wechseln`
+                    : plan.cta}
                 </button>
               )}
             </div>
           ))}
         </div>
 
-        <div className="text-center mt-8">
-          <Link
-            href="/analyze"
-            className="text-sm text-zinc-500 hover:text-zinc-300 inline-flex items-center gap-1"
-          >
-            <ArrowLeft className="w-3 h-3" />
+        <p className="mt-6 font-mono text-xs text-zinc-500">
+          Monatlich kündbar · Karte, PayPal, SEPA, Apple Pay und Google Pay
+        </p>
+
+        <div className="mt-10">
+          <Link href="/analyze" className="inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-chalk">
+            <ArrowLeft className="h-3 w-3" />
             Zurück zur Analyse
           </Link>
         </div>

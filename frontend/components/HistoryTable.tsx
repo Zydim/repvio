@@ -126,7 +126,7 @@ export default function HistoryTable({ sessions }: HistoryTableProps) {
                         {/* Score Rating Widget */}
                         <div className="mb-4 bg-white/3 border border-white/8 rounded-2xl px-5 py-3">
                           {ratedIds.has(s.session_id) ? (
-                            <p className="text-sm text-emerald-400 text-center py-0.5">✓ Danke für dein Feedback!</p>
+                            <p className="text-sm text-emerald-400 text-center py-0.5">Danke für dein Feedback!</p>
                           ) : (
                             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                               <p className="text-xs text-zinc-400 shrink-0">War der Score fair?</p>
@@ -135,9 +135,9 @@ export default function HistoryTable({ sessions }: HistoryTableProps) {
                                   <button
                                     key={rating}
                                     onClick={(e) => { e.stopPropagation(); submitRating(s.session_id, s.exercise_type, s.score, rating); }}
-                                    className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-[#0066ff]/20 hover:border-[#0066ff]/50 border border-white/10 text-xs text-zinc-300 transition-all"
+                                    className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-signal/20 hover:border-signal/50 border border-white/10 text-xs text-zinc-300 transition-all"
                                   >
-                                    {rating === "zu_streng" ? "😤 Zu streng" : rating === "passt" ? "✅ Passt" : "😅 Zu großzügig"}
+                                    {rating === "zu_streng" ? "Zu streng" : rating === "passt" ? "Passt" : "Zu großzügig"}
                                   </button>
                                 ))}
                               </div>

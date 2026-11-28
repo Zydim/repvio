@@ -10,13 +10,13 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 export default function RegisterPage() {
   if (!REGISTRATION_OPEN) {
     return (
-      <div className="min-h-screen bg-[#08080f] flex items-center justify-center px-4">
+      <div className="min-h-screen bg-ink flex items-center justify-center px-4">
         <div className="text-center max-w-sm">
           <Link href="/" className="text-xl font-extrabold tracking-tight mb-8 block text-white">
             Repvio
           </Link>
           <div className="w-14 h-14 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-center mx-auto mb-6">
-            <span className="text-2xl">🔒</span>
+            <span className="font-mono text-xs uppercase tracking-wider text-signal">Beta</span>
           </div>
           <h1 className="text-xl font-bold text-white mb-2">Beta-Phase</h1>
           <p className="text-zinc-500 text-sm mb-8">
@@ -24,7 +24,7 @@ export default function RegisterPage() {
           </p>
           <Link
             href="/login"
-            className="inline-block w-full py-3 rounded-xl text-sm font-bold text-white bg-[#0066ff] hover:bg-[#0052cc] transition-colors"
+            className="inline-block w-full py-3 rounded-xl text-sm font-bold text-ink bg-signal hover:bg-signal-strong transition-colors"
           >
             Zum Login
           </Link>
@@ -70,12 +70,12 @@ function RegisterForm() {
 
   if (success) {
     return (
-      <div className="min-h-screen bg-[#08080f] flex flex-col items-center justify-center px-6">
-        <Link href="/" className="text-xl font-extrabold tracking-tight mb-10 text-white">
+      <div className="min-h-screen bg-ink flex flex-col items-center justify-center px-6">
+        <Link href="/" className="font-display text-3xl font-extrabold uppercase mb-10 text-chalk">
           Repvio
         </Link>
         <div className="w-full max-w-sm text-center">
-          <div className="text-4xl mb-4">📧</div>
+          <p className="font-mono text-xs uppercase tracking-wider text-signal mb-4">E-Mail gesendet</p>
           <h1 className="text-2xl font-bold mb-2">E-Mail bestätigen</h1>
           <p className="text-zinc-500 text-sm mb-8">
             Wir haben eine Bestätigungs-E-Mail an <strong className="text-white">{email}</strong> gesendet.
@@ -92,15 +92,15 @@ function RegisterForm() {
   }
 
   return (
-    <div className="min-h-screen bg-[#08080f] flex flex-col items-center justify-center px-6">
-      <Link href="/" className="text-xl font-extrabold tracking-tight mb-10 text-white">
+    <div className="min-h-screen bg-ink flex flex-col items-center justify-center px-6">
+      <Link href="/" className="font-display text-3xl font-extrabold uppercase mb-10 text-chalk">
         Repvio
       </Link>
       <div className="w-full max-w-sm">
         <h1 className="text-2xl font-bold mb-2">Konto erstellen</h1>
         <p className="text-zinc-500 text-sm mb-8">
           Bereits registriert?{" "}
-          <Link href="/login" className="text-[#4d94ff] hover:text-white transition-colors">Anmelden</Link>
+          <Link href="/login" className="text-signal-soft hover:text-white transition-colors">Anmelden</Link>
         </p>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -110,7 +110,7 @@ function RegisterForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-[#0066ff] transition-colors"
+              className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-signal transition-colors"
               placeholder="deine@email.de"
             />
           </div>
@@ -122,7 +122,7 @@ function RegisterForm() {
               onChange={(e) => setPassword(e.target.value)}
               required
               minLength={6}
-              className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-[#0066ff] transition-colors"
+              className="w-full bg-white/4 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-signal transition-colors"
               placeholder="Mindestens 6 Zeichen"
             />
           </div>
@@ -132,7 +132,7 @@ function RegisterForm() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl font-bold text-sm text-white bg-[#0066ff] hover:bg-[#0052cc] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-full py-3 rounded-xl font-bold text-sm text-ink bg-signal hover:bg-signal-strong transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {loading ? "Konto wird erstellt..." : "Kostenlos registrieren"}
           </button>
@@ -142,7 +142,7 @@ function RegisterForm() {
             <div className="w-full border-t border-white/8" />
           </div>
           <div className="relative flex justify-center text-xs">
-            <span className="bg-[#08080f] px-3 text-zinc-600">oder</span>
+            <span className="bg-ink px-3 text-zinc-600">oder</span>
           </div>
         </div>
         <button

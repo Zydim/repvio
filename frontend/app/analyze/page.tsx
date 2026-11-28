@@ -9,27 +9,47 @@ import Footer from "@/components/Footer";
 import OnboardingModal from "@/components/OnboardingModal";
 import { AnalysisResponse, api } from "@/lib/api";
 
-const EXERCISES = [
-  { id: "Bankdrücken", label: "Bankdrücken", emoji: "🏋️" },
-  { id: "Schrägbankdrücken", label: "Schrägbank", emoji: "📐" },
-  { id: "Dips", label: "Dips", emoji: "💪" },
-  { id: "Klimmzüge", label: "Klimmzüge", emoji: "🔼" },
-  { id: "Muscle-Ups", label: "Muscle-Ups", emoji: "⚡" },
-  { id: "Chin-Ups", label: "Chin-Ups", emoji: "🤸" },
-  { id: "Seitheben Kabelturm", label: "Seitheben Kabel", emoji: "🔁" },
-  { id: "Schulterpress Kurzhantel", label: "Schulterpress KH", emoji: "🔝" },
-  { id: "Kniebeuge", label: "Kniebeuge", emoji: "🦵" },
-  { id: "Front Squat", label: "Front Squat", emoji: "🏋️‍♂️" },
-  { id: "Zercher Squat", label: "Zercher Squat", emoji: "🤜" },
-  { id: "Kreuzheben", label: "Kreuzheben", emoji: "🏗️" },
-  { id: "Hip Thrust", label: "Hip Thrust", emoji: "🍑" },
-  { id: "Face Pulls Kabelturm", label: "Face Pulls", emoji: "🎯" },
-  { id: "Step Up Kabelzug", label: "Step Up Kabel", emoji: "🪜" },
-  { id: "Bulgarian Split Squat", label: "Bulgarian SS", emoji: "🦿" },
-  { id: "Rudern Kabelzug", label: "Rudern Kabel", emoji: "🚣" },
-  { id: "Rumänisches Kreuzheben", label: "RDL", emoji: "🏋️‍♀️" },
-  { id: "Ausfallschritte", label: "Ausfallschritte", emoji: "🚶" },
-  { id: "Hammer Curls", label: "Hammer Curls", emoji: "🔨" },
+const EXERCISE_GROUPS: { name: string; items: { id: string; label: string }[] }[] = [
+  {
+    name: "Drücken",
+    items: [
+      { id: "Bankdrücken", label: "Bankdrücken" },
+      { id: "Schrägbankdrücken", label: "Schrägbank" },
+      { id: "Dips", label: "Dips" },
+      { id: "Schulterpress Kurzhantel", label: "Schulterpress KH" },
+    ],
+  },
+  {
+    name: "Ziehen",
+    items: [
+      { id: "Klimmzüge", label: "Klimmzüge" },
+      { id: "Chin-Ups", label: "Chin-Ups" },
+      { id: "Muscle-Ups", label: "Muscle-Ups" },
+      { id: "Rudern Kabelzug", label: "Rudern Kabel" },
+      { id: "Face Pulls Kabelturm", label: "Face Pulls" },
+    ],
+  },
+  {
+    name: "Beine & Hüfte",
+    items: [
+      { id: "Kniebeuge", label: "Kniebeuge" },
+      { id: "Front Squat", label: "Front Squat" },
+      { id: "Zercher Squat", label: "Zercher Squat" },
+      { id: "Kreuzheben", label: "Kreuzheben" },
+      { id: "Rumänisches Kreuzheben", label: "RDL" },
+      { id: "Hip Thrust", label: "Hip Thrust" },
+      { id: "Bulgarian Split Squat", label: "Bulgarian SS" },
+      { id: "Step Up Kabelzug", label: "Step Up Kabel" },
+      { id: "Ausfallschritte", label: "Ausfallschritte" },
+    ],
+  },
+  {
+    name: "Isolation",
+    items: [
+      { id: "Seitheben Kabelturm", label: "Seitheben Kabel" },
+      { id: "Hammer Curls", label: "Hammer Curls" },
+    ],
+  },
 ];
 
 const DEFAULT_CAMERA_TIP = "Von der Seite · Handy auf Hüfthöhe anlehnen (auf einer Bank, Tasche oder Hantelablage)";
@@ -94,48 +114,65 @@ export default function AnalyzePage() {
     }
   }
 
+  function selectExercise(id: string) {
+    setExercise(id);
+    const opts = MUSCLE_FOCUS[id];
+    setMuscleFocus(opts?.length === 1 ? opts[0] : null);
+  }
+
+  const focusOptions = exercise ? MUSCLE_FOCUS[exercise] : undefined;
+  const hasFocusStep = !!focusOptions && focusOptions.length > 1;
+
   return (
-    <div className="min-h-screen bg-zinc-950 flex flex-col">
+    <div className="min-h-screen bg-ink flex flex-col">
       <OnboardingModal />
       <Navbar />
 
-      <main className="max-w-2xl mx-auto px-4 md:px-6 py-8 md:py-12 flex-1">
-        <h1 className="text-2xl md:text-3xl font-bold mb-2">Technik analysieren</h1>
-        <p className="text-zinc-500 mb-8 md:mb-10 text-sm md:text-base">
-          Wähle deine Übung und lade ein Video hoch.
-        </p>
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 md:px-8 md:py-14">
+        <p className="font-mono text-xs uppercase tracking-[0.18em] text-zinc-500 mb-3">Neue Analyse</p>
+        <h1 className="font-display text-5xl md:text-7xl font-extrabold uppercase leading-[0.88] mb-10 md:mb-14">
+          Technik
+          <br />
+          analysieren
+        </h1>
 
-        {/* Result */}
+        {/* Ergebnis */}
         {result && (
           <div className="mb-10">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold">Dein Feedback</h2>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-zinc-400">Dein Feedback</h2>
               <button
                 onClick={() => setResult(null)}
-                className="text-xs text-zinc-400 hover:text-zinc-200 underline"
+                className="text-sm text-chalk underline underline-offset-4 decoration-zinc-600 hover:decoration-chalk"
               >
                 Neue Analyse
               </button>
             </div>
-            {/* Analysis Feedback Widget — direkt sichtbar ohne scrollen */}
-            <div className="mb-4 bg-white/3 border border-white/8 rounded-2xl px-5 py-4">
+
+            <div className="mb-4 flex flex-col gap-3 border border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               {analysisFeedbackSent ? (
-                <p className="text-sm text-emerald-400 text-center py-1">✓ Danke für dein Feedback!</p>
+                <p className="text-sm text-good">Danke — dein Feedback hilft, die Bewertung genauer zu machen.</p>
               ) : (
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                  <p className="text-xs text-zinc-400 shrink-0">War der Score fair?</p>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {(["zu_streng", "passt", "zu_grosszuegig"] as const).map((rating) => (
+                <>
+                  <p className="text-sm text-zinc-300">War der Score fair?</p>
+                  <div className="flex gap-2">
+                    {(
+                      [
+                        ["zu_streng", "Zu streng"],
+                        ["passt", "Passt"],
+                        ["zu_grosszuegig", "Zu großzügig"],
+                      ] as const
+                    ).map(([rating, label]) => (
                       <button
                         key={rating}
                         onClick={() => submitAnalysisFeedback(rating === "passt", rating)}
-                        className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-[#0066ff]/20 hover:border-[#0066ff]/50 border border-white/10 text-xs text-zinc-300 transition-all"
+                        className="rounded-md border border-line px-3 py-1.5 text-sm text-zinc-300 hover:border-chalk hover:text-chalk transition-colors"
                       >
-                        {rating === "zu_streng" ? "😤 Zu streng" : rating === "passt" ? "✅ Passt" : "😅 Zu großzügig"}
+                        {label}
                       </button>
                     ))}
                   </div>
-                </div>
+                </>
               )}
             </div>
 
@@ -144,107 +181,105 @@ export default function AnalyzePage() {
         )}
 
         {!result && (
-          <div>
-            {/* Exercise selection */}
-            <div className="mb-8">
-              <label className="block text-xs text-zinc-400 uppercase tracking-wider mb-3">
-                Übung wählen
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 md:gap-3">
-                {EXERCISES.map((ex) => (
-                  <button
-                    key={ex.id}
-                    onClick={() => {
-                      setExercise(ex.id);
-                      const opts = MUSCLE_FOCUS[ex.id];
-                      setMuscleFocus(opts?.length === 1 ? opts[0] : null);
-                    }}
-                    className={`flex flex-col items-center gap-1.5 md:gap-2 py-3 md:py-5 rounded-2xl border-2 transition-all text-xs md:text-sm font-medium ${
-                      exercise === ex.id
-                        ? "border-[#0066ff] bg-[#0066ff]/10 text-white"
-                        : "border-white/8 bg-white/3 text-zinc-400 hover:border-white/20 hover:text-white"
-                    }`}
-                  >
-                    <span className="text-xl md:text-2xl">{ex.emoji}</span>
-                    {ex.label}
-                  </button>
+          <div className="space-y-12">
+            {/* 01 Übung */}
+            <section>
+              <StepLabel n="01">Übung wählen</StepLabel>
+              <div className="space-y-6">
+                {EXERCISE_GROUPS.map((g) => (
+                  <div key={g.name}>
+                    <p className="mb-2 text-xs text-zinc-500">{g.name}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {g.items.map((ex) => {
+                        const active = exercise === ex.id;
+                        return (
+                          <button
+                            key={ex.id}
+                            onClick={() => selectExercise(ex.id)}
+                            aria-pressed={active}
+                            className={`rounded-md border px-3.5 py-2 text-sm transition-colors ${
+                              active
+                                ? "border-signal bg-signal text-ink font-semibold"
+                                : "border-line text-zinc-300 hover:border-zinc-500 hover:text-chalk"
+                            }`}
+                          >
+                            {ex.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 ))}
               </div>
-            </div>
+            </section>
 
-            {/* Muscle Focus */}
-            {exercise && MUSCLE_FOCUS[exercise] && MUSCLE_FOCUS[exercise].length > 1 && (
-              <div className="mb-8">
-                <label className="block text-xs text-zinc-400 uppercase tracking-wider mb-3">
-                  Welchen Muskel möchtest du trainieren?
-                </label>
+            {/* 02 Fokus */}
+            {hasFocusStep && (
+              <section>
+                <StepLabel n="02">Welchen Muskel willst du treffen?</StepLabel>
                 <div className="flex flex-wrap gap-2">
-                  {MUSCLE_FOCUS[exercise].map((muscle) => (
-                    <button
-                      key={muscle}
-                      onClick={() => setMuscleFocus(muscle)}
-                      className={`px-4 py-2 rounded-full text-sm font-medium border transition-all ${
-                        muscleFocus === muscle
-                          ? "border-[#0066ff] bg-[#0066ff]/15 text-white"
-                          : "border-white/10 bg-white/3 text-zinc-400 hover:border-white/25 hover:text-white"
-                      }`}
-                    >
-                      {muscle}
-                    </button>
-                  ))}
+                  {focusOptions!.map((muscle) => {
+                    const active = muscleFocus === muscle;
+                    return (
+                      <button
+                        key={muscle}
+                        onClick={() => setMuscleFocus(muscle)}
+                        aria-pressed={active}
+                        className={`rounded-md border px-3.5 py-2 text-sm transition-colors ${
+                          active
+                            ? "border-chalk bg-chalk text-ink font-semibold"
+                            : "border-line text-zinc-300 hover:border-zinc-500 hover:text-chalk"
+                        }`}
+                      >
+                        {muscle}
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
+              </section>
             )}
 
-            {/* Camera Guide */}
-            {exercise && (
-              <div className="mb-6 bg-white/3 border border-white/8 rounded-2xl p-4">
-                <p className="text-xs text-zinc-400 uppercase tracking-wider mb-3 font-semibold">📷 So filmst du für den besten Score</p>
-                <div className="flex flex-col gap-2 text-xs text-zinc-300">
-                  <div className="flex items-start gap-2 bg-zinc-800 rounded-xl px-3 py-2">
-                    <span className="text-yellow-400 mt-0.5">🎯</span>
-                    <span>{CAMERA_TIPS[exercise] ?? DEFAULT_CAMERA_TIP}</span>
+            {/* 03 Video */}
+            <section>
+              <StepLabel n={hasFocusStep ? "03" : "02"}>Video hochladen</StepLabel>
+              {exercise ? (
+                <>
+                  <div className="mb-5 border-l-2 border-signal pl-4">
+                    <p className="text-sm text-chalk">{CAMERA_TIPS[exercise] ?? DEFAULT_CAMERA_TIP}</p>
+                    <ul className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1.5 text-sm text-zinc-400 sm:grid-cols-2">
+                      <li>Ganzer Körper im Bild</li>
+                      <li>Gutes Licht, kein Gegenlicht</li>
+                      <li>2–3 Wiederholungen</li>
+                      <li>Maximal 15 Sekunden</li>
+                    </ul>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 mt-1">
-                    <div className="flex items-start gap-2">
-                      <span className="text-emerald-400 mt-0.5">✓</span>
-                      <span><strong>Ganzer Körper</strong> im Bild</span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <span className="text-emerald-400 mt-0.5">✓</span>
-                      <span><strong>Gutes Licht</strong> — kein Gegenlicht</span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <span className="text-emerald-400 mt-0.5">✓</span>
-                      <span><strong>2-3 Wiederholungen</strong> im Video</span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <span className="text-emerald-400 mt-0.5">✓</span>
-                      <span><strong>Max. 15 Sekunden</strong></span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Uploader */}
-            {exercise ? (
-              <VideoUploader
-                exerciseType={exercise}
-                muscleFocus={muscleFocus}
-                userEmail={userEmail}
-                onResult={handleResult}
-              />
-            ) : (
-              <div className="border-2 border-dashed border-zinc-800 rounded-2xl p-6 md:p-10 text-center text-zinc-600 text-sm">
-                Bitte zuerst eine Übung auswählen
-              </div>
-            )}
+                  <VideoUploader
+                    exerciseType={exercise}
+                    muscleFocus={muscleFocus}
+                    userEmail={userEmail}
+                    onResult={handleResult}
+                  />
+                </>
+              ) : (
+                <p className="border border-dashed border-line px-5 py-8 text-sm text-zinc-500">
+                  Wähle oben zuerst eine Übung.
+                </p>
+              )}
+            </section>
           </div>
         )}
       </main>
 
       <Footer />
     </div>
+  );
+}
+
+function StepLabel({ n, children }: { n: string; children: React.ReactNode }) {
+  return (
+    <h2 className="mb-5 flex items-baseline gap-3 border-b border-line pb-3">
+      <span className="font-mono text-sm text-signal">{n}</span>
+      <span className="text-lg font-semibold text-chalk">{children}</span>
+    </h2>
   );
 }

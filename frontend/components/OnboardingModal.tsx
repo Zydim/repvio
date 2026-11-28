@@ -22,7 +22,7 @@ export default function OnboardingModal() {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
       <div className="bg-[#0f0f18] border border-white/10 rounded-2xl max-w-md w-full p-6 shadow-2xl">
         <div className="flex items-center justify-between mb-5">
-          <h2 className="text-lg font-bold">Willkommen bei Repvio 👋</h2>
+          <h2 className="text-lg font-bold">Willkommen bei Repvio</h2>
           <button onClick={close} className="text-zinc-500 hover:text-zinc-300 transition-colors">
             <X className="w-5 h-5" />
           </button>
@@ -30,7 +30,7 @@ export default function OnboardingModal() {
 
         <div className="space-y-4 mb-5">
           <div className="flex gap-3">
-            <Camera className="w-5 h-5 text-[#4d94ff] shrink-0 mt-0.5" />
+            <Camera className="w-5 h-5 text-signal-soft shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-medium text-zinc-200">Übung wählen & Video hochladen</p>
               <p className="text-xs text-zinc-500">Film 2–3 Wiederholungen von der Seite · max. 15 Sekunden · Handy auf Hüfthöhe</p>
@@ -58,15 +58,15 @@ export default function OnboardingModal() {
           <div className="space-y-1.5 text-xs">
             <div className="flex justify-between items-center">
               <span className="font-bold text-green-400">90 – 99</span>
-              <span className="text-zinc-400">Elite-Technik 🏆</span>
+              <span className="text-zinc-400">Elite-Technik</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="font-bold text-green-500">80 – 89</span>
-              <span className="text-zinc-400">Sehr gute Technik ✅</span>
+              <span className="text-zinc-400">Sehr gute Technik</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="font-bold text-yellow-400">65 – 79</span>
-              <span className="text-zinc-400">Solide Grundtechnik 📈</span>
+              <span className="text-zinc-400">Solide Grundtechnik</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="font-bold text-orange-400">50 – 64</span>
@@ -81,7 +81,7 @@ export default function OnboardingModal() {
 
         <button
           onClick={close}
-          className="w-full py-3 rounded-xl font-bold text-sm text-white bg-[#0066ff] hover:bg-[#0052cc] transition-colors"
+          className="w-full py-3 rounded-xl font-bold text-sm text-ink bg-signal hover:bg-signal-strong transition-colors"
         >
           Los geht&apos;s!
         </button>
