@@ -69,6 +69,8 @@ function PricingContent() {
   const router = useRouter();
   const [loading, setLoading] = useState<string | null>(null);
   const [currentPlan, setCurrentPlan] = useState<string>("free");
+  const [pendingPlan, setPendingPlan] = useState<string | null>(null);
+  const [pendingPlanAt, setPendingPlanAt] = useState<string | null>(null);
 
   const success = searchParams.get("success");
   const canceled = searchParams.get("canceled");
@@ -82,6 +84,8 @@ function PricingContent() {
       getUserPlan(userEmail)
         .then((data) => {
           setCurrentPlan(data.plan);
+          setPendingPlan(data.pending_plan ?? null);
+          setPendingPlanAt(data.pending_plan_at ?? null);
           if (data.plan === "beta") router.replace("/analyze");
         })
         .catch(() => setCurrentPlan("free"));
@@ -113,18 +117,27 @@ function PricingContent() {
   const PAID_PLANS = ["pro", "elite"];
   const hasPaidPlan = PAID_PLANS.includes(currentPlan);
 
+  const pendingDate = pendingPlanAt
+    ? new Date(pendingPlanAt.endsWith("Z") ? pendingPlanAt : pendingPlanAt + "Z").toLocaleDateString("de-DE")
+    : "";
+
   async function handleChangePlan(plan: string, planName: string) {
+    const isCancelPending = plan === currentPlan && !!pendingPlan;
     const isUpgrade = currentPlan === "pro" && plan === "elite";
     const ok = window.confirm(
-      isUpgrade
-        ? `Auf ${planName} upgraden? Der anteilige Differenzbetrag für den laufenden Monat wird sofort abgebucht.`
-        : `Auf ${planName} wechseln? Der Wechsel gilt sofort, zu viel Gezahltes wird mit deiner nächsten Rechnung verrechnet.`
+      isCancelPending
+        ? `Vorgemerkten Wechsel abbrechen? Du bleibst dauerhaft bei ${planName}.`
+        : isUpgrade
+        ? `Auf ${planName} upgraden? ${planName} gilt sofort, der anteilige Differenzbetrag für den laufenden Monat wird sofort abgebucht.`
+        : `Zu ${planName} wechseln? Du behältst deinen aktuellen Plan bis zum Ende des bezahlten Zeitraums, danach gilt automatisch ${planName}.`
     );
     if (!ok) return;
     setLoading(plan);
     try {
       const res = await changePlan(plan);
       setCurrentPlan(res.plan);
+      setPendingPlan(res.pending_plan);
+      setPendingPlanAt(res.pending_plan_at);
       await update();
       alert(res.message);
     } catch (err: unknown) {
@@ -242,9 +255,26 @@ function PricingContent() {
                 ))}
               </ul>
 
-              {plan.id === currentPlan ? (
+              {plan.id === currentPlan && pendingPlan ? (
+                <div className="space-y-2">
+                  <div className="py-3 rounded-xl text-center text-sm font-medium text-zinc-500 bg-zinc-800/50 border border-zinc-700">
+                    Aktueller Plan · bis {pendingDate}
+                  </div>
+                  <button
+                    onClick={() => handleChangePlan(plan.id, plan.name)}
+                    disabled={loading !== null}
+                    className="w-full py-2 rounded-xl text-xs font-medium text-zinc-300 hover:text-white underline disabled:opacity-40"
+                  >
+                    {loading === plan.id ? "Wird abgebrochen..." : "Wechsel abbrechen & behalten"}
+                  </button>
+                </div>
+              ) : plan.id === currentPlan ? (
                 <div className="py-3 rounded-xl text-center text-sm font-medium text-zinc-500 bg-zinc-800/50 border border-zinc-700">
                   Aktueller Plan
+                </div>
+              ) : plan.id === pendingPlan ? (
+                <div className="py-3 rounded-xl text-center text-sm font-medium text-emerald-400 bg-emerald-950/30 border border-emerald-800/50">
+                  Vorgemerkt ab {pendingDate}
                 </div>
               ) : plan.id === "free" ? (
                 <div className="py-3 rounded-xl text-center text-sm font-medium text-zinc-500 bg-zinc-800/50 border border-zinc-700">

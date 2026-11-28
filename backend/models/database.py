@@ -48,6 +48,21 @@ class User(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     failed_login_attempts = Column(Integer, default=0, nullable=False)
     locked_until = Column(DateTime, nullable=True)
+    # Vorgemerkter Downgrade: greift erst zum Ende des bezahlten Zeitraums
+    pending_plan = Column(String, nullable=True)
+    pending_plan_at = Column(DateTime, nullable=True)
+
+
+def apply_pending_plan(user: "User", db) -> None:
+    """Vorgemerkten Planwechsel anwenden, sobald der bezahlte Zeitraum vorbei ist."""
+    if user.pending_plan and user.pending_plan_at and datetime.utcnow() >= user.pending_plan_at:
+        user.plan = user.pending_plan
+        user.pending_plan = None
+        user.pending_plan_at = None
+        # Neuer Abrechnungszeitraum beginnt → Analyse-Zähler zurücksetzen
+        user.analyses_this_month = 0
+        user.analyses_reset_at = datetime.utcnow()
+        db.commit()
 
 
 class PasswordReset(Base):
@@ -112,3 +127,20 @@ def get_db():
 
 def create_tables():
     Base.metadata.create_all(bind=engine)
+    _add_missing_columns()
+
+
+def _add_missing_columns():
+    """create_all legt nur neue Tabellen an — neue Spalten in bestehenden Tabellen hier nachziehen."""
+    from sqlalchemy import inspect, text
+
+    wanted = {
+        "users": {"pending_plan": "VARCHAR", "pending_plan_at": "TIMESTAMP"},
+    }
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table, cols in wanted.items():
+            existing = {c["name"] for c in insp.get_columns(table)}
+            for name, sql_type in cols.items():
+                if name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))

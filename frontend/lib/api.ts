@@ -118,6 +118,8 @@ export async function getSession(sessionId: number): Promise<SessionDetail> {
 export interface UserPlan {
   plan: string;
   analyses_this_month: number;
+  pending_plan?: string | null;
+  pending_plan_at?: string | null;
 }
 
 export async function getUserPlan(email: string): Promise<UserPlan> {
@@ -156,7 +158,9 @@ export async function cancelSubscription(_email?: string): Promise<{ message: st
 }
 
 // Bestehendes Abo auf anderen Plan umstellen (kein zweites Abo)
-export async function changePlan(plan: string): Promise<{ plan: string; message: string }> {
+export async function changePlan(
+  plan: string
+): Promise<{ plan: string; message: string; pending_plan: string | null; pending_plan_at: string | null }> {
   const { email, token } = await getBackendToken();
   const response = await api.post("/payment/change-plan", { email, user_token: token, plan });
   return response.data;

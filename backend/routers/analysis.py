@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy.orm import Session
 
-from models.database import AnalysisSession, AnalysisFeedback, IpAnalysisTracker, User, PLAN_LIMITS, get_db
+from models.database import AnalysisSession, AnalysisFeedback, IpAnalysisTracker, User, PLAN_LIMITS, apply_pending_plan, get_db
 from pydantic import BaseModel
 from typing import Optional
 from services.claude_service import analyze_exercise
@@ -22,6 +22,7 @@ TMP_DIR = Path("/tmp/repvio")
 
 def _check_and_increment_limit(user: User, db: Session):
     """Reset monthly counter if needed, then check and increment."""
+    apply_pending_plan(user, db)  # vorgemerkter Downgrade greift ab Periodenende
     now = datetime.utcnow()
     # Reset counter if we're in a new month
     if (now.year, now.month) > (user.analyses_reset_at.year, user.analyses_reset_at.month):

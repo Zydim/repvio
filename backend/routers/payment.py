@@ -1,11 +1,12 @@
 import os
+from datetime import datetime
 
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
-from models.database import User, get_db
+from models.database import User, apply_pending_plan, get_db
 from utils.auth import verify_user_token
 
 router = APIRouter(prefix="/payment")
@@ -93,8 +94,11 @@ PLAN_RANK = {"pro": 1, "elite": 2}
 def change_plan(body: ChangePlanRequest, db: Session = Depends(get_db)):
     """Bestehendes Abo auf einen anderen Plan umstellen (statt ein zweites Abo anzulegen).
 
-    Upgrade: anteiliger Differenzbetrag wird sofort berechnet, schlägt die Zahlung fehl, bleibt alles beim Alten.
-    Downgrade: sofort umgestellt, Guthaben wird mit der nächsten Rechnung verrechnet.
+    Upgrade (Pro → Elite): gilt sofort, der anteilige Differenzbetrag wird sofort abgebucht.
+        Schlägt die Zahlung fehl, bleibt alles beim Alten.
+    Downgrade (Elite → Pro): wird vorgemerkt. Elite bleibt bis zum Ende des bezahlten Zeitraums,
+        ab der nächsten Rechnung gilt Pro (kein Guthaben, keine Limit-Probleme).
+    Plan = aktueller Plan bei vorgemerktem Downgrade: Downgrade wird abgebrochen.
     """
     if not verify_user_token(body.email, body.user_token):
         raise HTTPException(status_code=401, detail="Ungültige oder abgelaufene Sitzung. Bitte neu einloggen.")
@@ -104,20 +108,28 @@ def change_plan(body: ChangePlanRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == body.email).first()
     if not user:
         raise HTTPException(status_code=404, detail="Benutzer nicht gefunden.")
-    if user.plan == body.plan:
-        raise HTTPException(status_code=400, detail=f"Du hast bereits den {body.plan.capitalize()}-Plan.")
+    apply_pending_plan(user, db)
     if user.plan not in PRICE_MAP or not user.stripe_subscription_id:
         raise HTTPException(status_code=400, detail="Kein aktives Abo gefunden. Bitte schließe zuerst ein Abo ab.")
+
+    cancel_pending = user.plan == body.plan and bool(user.pending_plan)
+    if user.plan == body.plan and not cancel_pending:
+        raise HTTPException(status_code=400, detail=f"Du hast bereits den {body.plan.capitalize()}-Plan.")
+    if body.plan == user.pending_plan:
+        raise HTTPException(status_code=400, detail=f"Der Wechsel zu {body.plan.capitalize()} ist bereits vorgemerkt.")
 
     is_upgrade = PLAN_RANK[body.plan] > PLAN_RANK[user.plan]
     try:
         sub = stripe.Subscription.retrieve(user.stripe_subscription_id)
-        item_id = sub["items"]["data"][0]["id"]
+        item = sub["items"]["data"][0]
+        if is_upgrade:
+            proration = "always_invoice"  # Differenz sofort abrechnen
+        else:
+            proration = "none"  # Downgrade/Abbruch: bezahlter Zeitraum bleibt, neuer Preis ab nächster Rechnung
         stripe.Subscription.modify(
             user.stripe_subscription_id,
-            items=[{"id": item_id, "price": PRICE_MAP[body.plan]}],
-            # Upgrade: Differenz sofort abrechnen; Downgrade: Gutschrift auf nächste Rechnung
-            proration_behavior="always_invoice" if is_upgrade else "create_prorations",
+            items=[{"id": item["id"], "price": PRICE_MAP[body.plan]}],
+            proration_behavior=proration,
             payment_behavior="error_if_incomplete",
             cancel_at_period_end=False,  # Wechsel hebt eine vorgemerkte Kündigung auf
         )
@@ -126,9 +138,36 @@ def change_plan(body: ChangePlanRequest, db: Session = Depends(get_db)):
     except stripe.StripeError:
         raise HTTPException(status_code=500, detail="Planwechsel fehlgeschlagen. Bitte versuche es erneut.")
 
-    user.plan = body.plan
+    if cancel_pending:
+        user.pending_plan = None
+        user.pending_plan_at = None
+        db.commit()
+        return {"plan": user.plan, "pending_plan": None, "pending_plan_at": None,
+                "message": f"Der vorgemerkte Wechsel wurde abgebrochen. Du bleibst bei {user.plan.capitalize()}."}
+
+    if is_upgrade:
+        user.plan = body.plan
+        user.pending_plan = None
+        user.pending_plan_at = None
+        db.commit()
+        return {"plan": user.plan, "pending_plan": None, "pending_plan_at": None,
+                "message": f"Dein Plan wurde auf {body.plan.capitalize()} umgestellt."}
+
+    # Downgrade vormerken: Ende des bezahlten Zeitraums (neuere Stripe-API: am Abo-Item, ältere: am Abo)
+    period_end = _get(item, "current_period_end") or _get(sub, "current_period_end")
+    user.pending_plan = body.plan
+    user.pending_plan_at = datetime.utcfromtimestamp(period_end) if period_end else datetime.utcnow()
     db.commit()
-    return {"plan": body.plan, "message": f"Dein Plan wurde auf {body.plan.capitalize()} umgestellt."}
+    date_str = user.pending_plan_at.strftime("%d.%m.%Y")
+    return {"plan": user.plan, "pending_plan": user.pending_plan, "pending_plan_at": user.pending_plan_at.isoformat(),
+            "message": f"Du behältst {user.plan.capitalize()} bis zum {date_str}. Danach gilt automatisch {body.plan.capitalize()}."}
+
+
+def _get(obj, key):
+    try:
+        return obj[key]
+    except (KeyError, TypeError):
+        return None
 
 
 @router.post("/webhook")
@@ -163,6 +202,8 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                 user.plan = plan
                 user.stripe_customer_id = customer
                 user.stripe_subscription_id = subscription
+                user.pending_plan = None
+                user.pending_plan_at = None
                 db.commit()
 
     elif event_type in ("customer.subscription.deleted", "customer.subscription.updated"):
@@ -175,6 +216,8 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
             if user and user.plan in PRICE_MAP:  # Beta-/Studio-Accounts nicht anfassen
                 user.plan = "free"
                 user.stripe_subscription_id = None
+                user.pending_plan = None
+                user.pending_plan_at = None
                 db.commit()
         elif sub_id and status in ("active", "trialing"):
             # Plan mit dem tatsächlichen Stripe-Preis synchron halten (z.B. nach Planwechsel)
@@ -184,8 +227,15 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                 price_id = None
             plan_for_price = {v: k for k, v in PRICE_MAP.items()}.get(price_id)
             user = db.query(User).filter(User.stripe_subscription_id == sub_id).first()
-            if user and plan_for_price and user.plan in PRICE_MAP and user.plan != plan_for_price:
+            if user:
+                apply_pending_plan(user, db)
+            # Vorgemerkter Downgrade: Stripe-Preis ist schon der neue, der Plan wechselt aber erst zum Periodenende
+            if user and plan_for_price and plan_for_price == user.pending_plan:
+                pass
+            elif user and plan_for_price and user.plan in PRICE_MAP and user.plan != plan_for_price:
                 user.plan = plan_for_price
+                user.pending_plan = None
+                user.pending_plan_at = None
                 db.commit()
 
     return {"status": "ok"}
@@ -252,7 +302,10 @@ def get_user_plan(email: str, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == email).first()
     if not user:
         raise HTTPException(status_code=404, detail="Benutzer nicht gefunden.")
+    apply_pending_plan(user, db)
     return {
         "plan": user.plan,
         "analyses_this_month": user.analyses_this_month,
+        "pending_plan": user.pending_plan,
+        "pending_plan_at": user.pending_plan_at.isoformat() if user.pending_plan_at else None,
     }
