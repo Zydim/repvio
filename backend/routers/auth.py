@@ -210,6 +210,8 @@ def approve_user(body: ApproveRequest, db: Session = Depends(get_db)):
     if user.approved:
         return {"message": f"{user.email} ist bereits freigeschaltet.", "already": True}
     user.approved = 1
+    if user.plan == "free":
+        user.plan = "beta"  # Beta-Tester: 10 Analysen/Monat statt 3 – bezahlte Pläne bleiben unangetastet
     db.commit()
     try:
         send_access_granted(user.email)
@@ -260,8 +262,9 @@ def delete_account(body: DeleteAccountRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == body.email).first()
     if not user:
         raise HTTPException(status_code=404, detail="Benutzer nicht gefunden.")
-    if user.plan == "beta":
-        raise HTTPException(status_code=403, detail="Beta-Accounts können nicht selbst gelöscht werden. Kontaktiere repvio.app@gmail.com")
+    if user.email.lower().endswith("@repvio.app"):
+        # geteilte Team-/Testkonten – echte Beta-Tester dürfen ihr Konto selbst löschen (DSGVO)
+        raise HTTPException(status_code=403, detail="Dieses Testkonto kann nicht selbst gelöscht werden. Kontaktiere repvio.app@gmail.com")
 
     # Laufendes Abo sofort beenden, damit nach dem Löschen nicht weiter abgebucht wird
     if user.stripe_subscription_id:

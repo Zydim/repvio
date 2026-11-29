@@ -158,8 +158,8 @@ def send_access_granted(to_email: str):
         "subject": "Du bist freigeschaltet – Repvio",
         "html": _wrap(
             "Willkommen bei Repvio",
-            "<p>Dein Zugang zur Repvio-Beta ist freigeschaltet. Du kannst dich ab sofort anmelden "
-            "und dein erstes Trainings-Video analysieren lassen.</p>"
+            "<p>Dein Zugang zur Repvio-Beta ist freigeschaltet. Als Beta-Tester hast du <strong>10 Analysen pro Monat</strong> "
+            "kostenlos. Melde dich an und lass dein erstes Trainings-Video analysieren.</p>"
             f'<p style="margin: 24px 0;"><a href="{FRONTEND_URL}/login" style="background: #ff5b1f; color: #11100e; '
             'padding: 12px 22px; border-radius: 6px; text-decoration: none; font-weight: 700;">Jetzt anmelden</a></p>',
         ),

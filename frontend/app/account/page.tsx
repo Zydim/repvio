@@ -80,6 +80,7 @@ export default function AccountPage() {
     ? new Date(planData.pending_plan_at).toLocaleDateString("de-DE", { day: "2-digit", month: "long", year: "numeric" })
     : null;
   const left = Math.max(0, info.limit - used);
+  const isTeamAccount = (session?.user?.email ?? "").toLowerCase().endsWith("@repvio.app");
 
   async function handleCancel() {
     if (!confirm("Abo jetzt kündigen? Du kannst deinen Plan bis zum Ende des bezahlten Zeitraums weiter nutzen.")) return;
@@ -204,11 +205,11 @@ export default function AccountPage() {
           {/* Konto löschen */}
           <Row label="Konto löschen">
             <p className="max-w-md text-sm text-zinc-300">
-              {plan === "beta"
-                ? "Beta-Accounts können nicht selbst gelöscht werden. Schreib uns an repvio.app@gmail.com."
+              {isTeamAccount
+                ? "Testkonten können nicht selbst gelöscht werden. Schreib uns an repvio.app@gmail.com."
                 : "Dein Konto und alle Analysen werden dauerhaft gelöscht. Ein laufendes Abo endet dabei sofort."}
             </p>
-            {plan !== "beta" && (
+            {!isTeamAccount && (
               <button
                 onClick={handleDelete}
                 disabled={deleteLoading}
