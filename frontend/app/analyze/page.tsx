@@ -102,7 +102,7 @@ export default function AnalyzePage() {
     if (!result) return;
     setAnalysisFeedbackSent(true);
     try {
-      await api.post("/analyze/feedback", {
+      await api.post("/feedback", {
         session_id: result.session_id,
         exercise_type: result.exercise_type,
         score: result.score,

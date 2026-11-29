@@ -34,7 +34,7 @@ export default function HistoryTable({ sessions }: HistoryTableProps) {
   async function submitRating(sessionId: number, exerciseType: string, score: number, rating: string) {
     setRatedIds((prev) => new Set(prev).add(sessionId));
     try {
-      await api.post("/analyze/feedback", {
+      await api.post("/feedback", {
         session_id: sessionId,
         exercise_type: exerciseType,
         score,

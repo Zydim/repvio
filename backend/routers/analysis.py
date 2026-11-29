@@ -1,4 +1,6 @@
 import json
+import logging
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -10,6 +12,8 @@ from pydantic import BaseModel
 from typing import Optional
 from services.claude_service import analyze_exercise
 from utils.auth import verify_user_token
+
+logger = logging.getLogger(__name__)
 
 IP_FREE_LIMIT = 10  # max free analyses per IP per month
 
@@ -44,6 +48,21 @@ def _check_and_increment_limit(user: User, db: Session):
 
     user.analyses_this_month += 1
     db.commit()
+
+
+def _refund_analysis(user: Optional[User], ip: Optional[str], db: Session):
+    """Gibt eine bereits gezählte Analyse zurück, wenn sie fehlgeschlagen ist."""
+    try:
+        if user and user.analyses_this_month > 0:
+            user.analyses_this_month -= 1
+        if ip:
+            tracker = db.query(IpAnalysisTracker).filter(IpAnalysisTracker.ip_address == ip).first()
+            if tracker and tracker.analyses_this_month > 0:
+                tracker.analyses_this_month -= 1
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Analyse-Kontingent konnte nicht zurückgebucht werden")
 
 
 def _check_ip_limit(ip: str, db: Session):
@@ -89,28 +108,41 @@ async def analyze_video(
 
     # Check plan limit
     user = db.query(User).filter(User.email == user_email).first()
+    client_ip = None
     if user:
         _check_and_increment_limit(user, db)
         # IP-limit only for free users
         if user.plan == "free":
             client_ip = request.headers.get("x-forwarded-for", request.client.host).split(",")[0].strip()
-            _check_ip_limit(client_ip, db)
+            try:
+                _check_ip_limit(client_ip, db)
+            except HTTPException:
+                _refund_analysis(user, None, db)
+                raise
 
-    # Save temporarily
+    # Save temporarily – eigener Dateiname, nie der vom Client gesendete
     TMP_DIR.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-    safe_filename = f"{timestamp}_{video.filename}"
+    safe_filename = f"{timestamp}_{uuid.uuid4().hex[:12]}{suffix}"
     tmp_path = TMP_DIR / safe_filename
 
     try:
         with open(tmp_path, "wb") as f:
             f.write(contents)
 
-        # Analyze with Claude
+        # Analyze with Claude – schlägt die Analyse fehl, zählt sie nicht gegen das Limit
         try:
             feedback = await analyze_exercise(str(tmp_path), exercise_type, muscle_focus or None)
         except ValueError as e:
+            _refund_analysis(user, client_ip, db)
             raise HTTPException(status_code=400, detail=str(e))
+        except Exception:
+            logger.exception("Analyse fehlgeschlagen")
+            _refund_analysis(user, client_ip, db)
+            raise HTTPException(
+                status_code=500,
+                detail="Die Analyse ist fehlgeschlagen. Sie wurde nicht auf dein Kontingent angerechnet – bitte versuche es erneut.",
+            )
 
         score = float(feedback.get("score", 0))
 
