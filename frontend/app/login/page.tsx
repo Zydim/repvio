@@ -1,13 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { signIn } from "next-auth/react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 
+const URL_ERRORS: Record<string, string> = {
+  google: "Die Anmeldung mit Google hat nicht geklappt. Bitte versuche es noch einmal.",
+};
+
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-ink" />}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
+  const urlError = useSearchParams().get("error");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(urlError ? URL_ERRORS[urlError] ?? null : null);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -19,6 +33,8 @@ export default function LoginPage() {
     if (result?.error) {
       if (result.error.includes("bestätige")) {
         setError("Bitte bestätige zuerst deine E-Mail-Adresse. Schau in deinen Posteingang.");
+      } else if (result.error.includes("geprüft")) {
+        setError(result.error);
       } else {
         setError("E-Mail oder Passwort falsch.");
       }

@@ -51,6 +51,7 @@ class User(Base):
     # Vorgemerkter Downgrade: greift erst zum Ende des bezahlten Zeitraums
     pending_plan = Column(String, nullable=True)
     pending_plan_at = Column(DateTime, nullable=True)
+    approved = Column(Integer, default=0, nullable=False)  # Beta: 1 = von Hand freigeschaltet
 
 
 def apply_pending_plan(user: "User", db) -> None:
@@ -135,7 +136,8 @@ def _add_missing_columns():
     from sqlalchemy import inspect, text
 
     wanted = {
-        "users": {"pending_plan": "VARCHAR", "pending_plan_at": "TIMESTAMP"},
+        # approved: bestehende Nutzer bekommen DEFAULT 1 (bleiben freigeschaltet), neue setzt das ORM auf 0
+        "users": {"pending_plan": "VARCHAR", "pending_plan_at": "TIMESTAMP", "approved": "INTEGER NOT NULL DEFAULT 1"},
     }
     insp = inspect(engine)
     with engine.begin() as conn:

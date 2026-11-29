@@ -10,8 +10,15 @@ from sqlalchemy.orm import Session
 from models.database import User, PasswordReset, BetaFeedback, get_db
 import stripe
 
-from services.email_service import send_verification_email, send_password_reset_email
-from utils.auth import verify_user_token
+from services.email_service import (
+    FRONTEND_URL,
+    send_access_granted,
+    send_approval_request_to_owner,
+    send_password_reset_email,
+    send_verification_email,
+)
+from utils.auth import approval_signature, verify_approval_signature, verify_user_token
+from urllib.parse import urlencode
 
 DISPOSABLE_DOMAINS = {
     "mailinator.com", "tempmail.com", "guerrillamail.com", "10minutemail.com",
@@ -40,6 +47,19 @@ class LoginRequest(BaseModel):
 
 
 REGISTRATION_OPEN = os.getenv("REGISTRATION_OPEN", "false").lower() == "true"
+# Geschlossene Beta: neue Konten müssen von Hand freigeschaltet werden (Mail an SUPPORT_EMAIL).
+# BETA_APPROVAL=false → neue Konten sind sofort aktiv.
+BETA_APPROVAL = os.getenv("BETA_APPROVAL", "true").lower() == "true"
+NOT_APPROVED_DETAIL = "Dein Zugang wird noch geprüft. Du bekommst eine E-Mail, sobald du freigeschaltet bist."
+
+
+def _request_approval(user: User, provider: str):
+    """Schickt dir die Freischalt-Mail für ein neues, noch nicht freigeschaltetes Konto."""
+    link = f"{FRONTEND_URL}/freischalten?" + urlencode({"email": user.email, "sig": approval_signature(user.email)})
+    try:
+        send_approval_request_to_owner(user.email, link, provider)
+    except Exception as e:
+        print(f"[EMAIL ERROR] {e}")
 
 
 @router.post("/register")
@@ -58,9 +78,11 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="E-Mail bereits registriert.")
     hashed = bcrypt.hashpw(body.password.encode(), bcrypt.gensalt()).decode()
     token = secrets.token_urlsafe(32)
-    user = User(email=body.email, hashed_password=hashed, verification_token=token)
+    user = User(email=body.email, hashed_password=hashed, verification_token=token, approved=0 if BETA_APPROVAL else 1)
     db.add(user)
     db.commit()
+    if not user.approved:
+        _request_approval(user, "E-Mail & Passwort")
 
     try:
         send_verification_email(body.email, token)
@@ -102,6 +124,9 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
 
     if not user.email_verified and REGISTRATION_OPEN:
         raise HTTPException(status_code=403, detail="Bitte bestätige zuerst deine E-Mail-Adresse.")
+
+    if not user.approved:
+        raise HTTPException(status_code=403, detail=NOT_APPROVED_DETAIL)
 
     # Reset on successful login
     user.failed_login_attempts = 0
@@ -148,19 +173,49 @@ class SocialLoginRequest(BaseModel):
     email: EmailStr
     name: str = ""
     provider: str = "google"
+    user_token: str = ""
 
 
 @router.post("/social-login")
 def social_login(body: SocialLoginRequest, db: Session = Depends(get_db)):
+    # Nur der NextAuth-Server (kennt BACKEND_SECRET) darf hier Konten anlegen
+    if not verify_user_token(body.email, body.user_token):
+        raise HTTPException(status_code=401, detail="Ungültige Anfrage.")
     user = db.query(User).filter(User.email == body.email).first()
     if not user:
-        # Auto-create user with random password (they use Google to login)
+        # Konto mit Zufallspasswort anlegen (Anmeldung läuft über Google)
         random_pw = secrets.token_urlsafe(32)
         hashed = bcrypt.hashpw(random_pw.encode(), bcrypt.gensalt()).decode()
-        user = User(email=body.email, hashed_password=hashed)
+        user = User(email=body.email, hashed_password=hashed, approved=0 if BETA_APPROVAL else 1)
         db.add(user)
         db.commit()
-    return {"email": user.email, "plan": user.plan}
+        if not user.approved:
+            _request_approval(user, body.provider.capitalize())
+    return {"email": user.email, "plan": user.plan, "approved": bool(user.approved)}
+
+
+class ApproveRequest(BaseModel):
+    email: EmailStr
+    sig: str
+
+
+@router.post("/approve")
+def approve_user(body: ApproveRequest, db: Session = Depends(get_db)):
+    """Freischalt-Link aus der Admin-Mail. Die Signatur ist die Berechtigung."""
+    if not verify_approval_signature(body.email, body.sig):
+        raise HTTPException(status_code=403, detail="Der Freischalt-Link ist ungültig.")
+    user = db.query(User).filter(User.email == body.email).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Dieses Konto gibt es nicht mehr.")
+    if user.approved:
+        return {"message": f"{user.email} ist bereits freigeschaltet.", "already": True}
+    user.approved = 1
+    db.commit()
+    try:
+        send_access_granted(user.email)
+    except Exception as e:
+        print(f"[EMAIL ERROR] {e}")
+    return {"message": f"{user.email} ist jetzt freigeschaltet und hat eine E-Mail bekommen.", "already": False}
 
 
 class ForgotPasswordRequest(BaseModel):

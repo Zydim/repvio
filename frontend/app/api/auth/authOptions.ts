@@ -1,6 +1,7 @@
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import type { NextAuthOptions } from "next-auth";
+import { createBackendToken } from "@/lib/backendToken";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -27,10 +28,16 @@ export const authOptions: NextAuthOptions = {
               password: credentials.password,
             }),
           });
+          if (res.status === 403) {
+            // z. B. „noch nicht freigeschaltet“ oder „E-Mail nicht bestätigt“ – Text an die Login-Seite geben
+            const body = await res.json().catch(() => ({}));
+            throw new Error(body?.detail ?? "Anmeldung nicht möglich.");
+          }
           if (!res.ok) return null;
           const user = await res.json();
           return { id: user.email, email: user.email, name: user.email };
-        } catch {
+        } catch (err) {
+          if (err instanceof Error && err.message) throw err;
           return null;
         }
       },
@@ -38,22 +45,26 @@ export const authOptions: NextAuthOptions = {
   ],
   callbacks: {
     async signIn({ user, account }) {
-      if (account?.provider === "google" && user.email) {
-        try {
-          await fetch(`${API_URL}/auth/social-login`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email: user.email,
-              name: user.name ?? "",
-              provider: "google",
-            }),
-          });
-        } catch {
-          // User might already exist
-        }
+      if (account?.provider !== "google") return true; // Credentials prüft das Backend in authorize()
+      if (!user.email) return "/login?error=google";
+      try {
+        const res = await fetch(`${API_URL}/auth/social-login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: user.email,
+            name: user.name ?? "",
+            provider: "google",
+            user_token: createBackendToken(user.email) ?? "",
+          }),
+        });
+        if (!res.ok) return "/login?error=google";
+        const data = await res.json();
+        // Geschlossene Beta: ohne Freischaltung keine Sitzung, sondern Warteliste
+        return data.approved ? true : "/warteliste";
+      } catch {
+        return "/login?error=google";
       }
-      return true;
     },
     async session({ session, token }) {
       if (token?.email) {

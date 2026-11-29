@@ -27,3 +27,14 @@ def verify_user_token(email: str, token: str) -> bool:
         return hmac.compare_digest(expected, sig)
     except Exception:
         return False
+
+
+def approval_signature(email: str) -> str:
+    """Signatur für den Freischalt-Link in der Admin-Mail (läuft nicht ab)."""
+    return hmac.new(BACKEND_SECRET.encode(), f"approve:{email.lower()}".encode(), hashlib.sha256).hexdigest()
+
+
+def verify_approval_signature(email: str, sig: str) -> bool:
+    if not BACKEND_SECRET:
+        return False  # ohne Secret niemals freischalten
+    return hmac.compare_digest(approval_signature(email), sig or "")

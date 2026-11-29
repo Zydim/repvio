@@ -131,3 +131,36 @@ def send_cancellation_request_to_owner(email: str, name: str, note: str, user_fo
             "<p>Bitte im Stripe-Dashboard kündigen und dem Kunden das Enddatum bestätigen.</p>",
         ),
     })
+
+
+def send_approval_request_to_owner(email: str, approve_link: str, provider: str):
+    """Benachrichtigung an Repvio: neue Person wartet auf Beta-Freischaltung."""
+    resend.Emails.send({
+        "from": EMAIL_FROM,
+        "to": [SUPPORT_EMAIL],
+        "subject": f"Neue Beta-Anfrage: {email}",
+        "html": _wrap(
+            "Neue Beta-Anfrage",
+            f"<p><strong>{html.escape(email)}</strong> möchte Repvio nutzen (Anmeldung über {html.escape(provider)}).</p>"
+            f'<p style="margin: 24px 0;"><a href="{approve_link}" style="background: #ff5b1f; color: #11100e; '
+            'padding: 12px 22px; border-radius: 6px; text-decoration: none; font-weight: 700;">Zugang freischalten</a></p>'
+            "<p>Wenn du die Person nicht freischalten willst, ignorier diese E-Mail einfach.</p>",
+        ),
+    })
+
+
+def send_access_granted(to_email: str):
+    """Info an die Person: Beta-Zugang wurde freigeschaltet."""
+    resend.Emails.send({
+        "from": EMAIL_FROM,
+        "to": [to_email],
+        "reply_to": SUPPORT_EMAIL,
+        "subject": "Du bist freigeschaltet – Repvio",
+        "html": _wrap(
+            "Willkommen bei Repvio",
+            "<p>Dein Zugang zur Repvio-Beta ist freigeschaltet. Du kannst dich ab sofort anmelden "
+            "und dein erstes Trainings-Video analysieren lassen.</p>"
+            f'<p style="margin: 24px 0;"><a href="{FRONTEND_URL}/login" style="background: #ff5b1f; color: #11100e; '
+            'padding: 12px 22px; border-radius: 6px; text-decoration: none; font-weight: 700;">Jetzt anmelden</a></p>',
+        ),
+    })
