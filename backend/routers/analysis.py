@@ -171,23 +171,41 @@ async def analyze_video(
             tmp_path.unlink()
 
 
+SCORE_RATINGS = {"zu_streng", "passt", "zu_grosszuegig"}
+
+
 class AnalysisFeedbackRequest(BaseModel):
+    email: str
+    user_token: str
     session_id: int
-    exercise_type: str
-    score: float
     helpful: bool
     score_rating: Optional[str] = None  # "zu_streng" | "passt" | "zu_grosszuegig"
 
 
 @router.post("/feedback")
 def submit_analysis_feedback(body: AnalysisFeedbackRequest, db: Session = Depends(get_db)):
-    feedback = AnalysisFeedback(
-        session_id=body.session_id,
-        exercise_type=body.exercise_type,
-        score=body.score,
-        helpful=body.helpful,
-        score_rating=body.score_rating,
+    if not verify_user_token(body.email, body.user_token):
+        raise HTTPException(status_code=401, detail="Ungültige oder abgelaufene Sitzung.")
+    if body.score_rating is not None and body.score_rating not in SCORE_RATINGS:
+        raise HTTPException(status_code=400, detail="Ungültige Bewertung.")
+
+    # Nur eigene Analysen bewerten; Übung und Score kommen aus der DB, nicht vom Client
+    session = (
+        db.query(AnalysisSession)
+        .filter(AnalysisSession.id == body.session_id, AnalysisSession.user_email == body.email)
+        .first()
     )
-    db.add(feedback)
+    if not session:
+        raise HTTPException(status_code=404, detail="Analyse nicht gefunden.")
+
+    # Eine Bewertung pro Analyse – erneutes Bewerten überschreibt
+    feedback = db.query(AnalysisFeedback).filter(AnalysisFeedback.session_id == session.id).first()
+    if not feedback:
+        feedback = AnalysisFeedback(session_id=session.id)
+        db.add(feedback)
+    feedback.exercise_type = session.exercise_type
+    feedback.score = session.score
+    feedback.helpful = body.helpful
+    feedback.score_rating = body.score_rating
     db.commit()
     return {"message": "Feedback gespeichert."}

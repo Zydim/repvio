@@ -7,7 +7,7 @@ import FeedbackCard from "@/components/FeedbackCard";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import OnboardingModal from "@/components/OnboardingModal";
-import { AnalysisResponse, api } from "@/lib/api";
+import { AnalysisResponse, rateAnalysis } from "@/lib/api";
 
 const EXERCISE_GROUPS: { name: string; items: { id: string; label: string }[] }[] = [
   {
@@ -102,13 +102,7 @@ export default function AnalyzePage() {
     if (!result) return;
     setAnalysisFeedbackSent(true);
     try {
-      await api.post("/feedback", {
-        session_id: result.session_id,
-        exercise_type: result.exercise_type,
-        score: result.score,
-        helpful,
-        score_rating: scoreRating ?? null,
-      });
+      await rateAnalysis(result.session_id, helpful, scoreRating);
     } catch {
       // silent fail — feedback verloren ist ok
     }

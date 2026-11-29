@@ -1,5 +1,8 @@
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Datenschutz" };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (

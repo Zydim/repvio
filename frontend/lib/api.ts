@@ -114,6 +114,17 @@ export async function getSession(sessionId: number): Promise<SessionDetail> {
   return response.data;
 }
 
+export async function rateAnalysis(sessionId: number, helpful: boolean, scoreRating?: string | null): Promise<void> {
+  const { email, token } = await getBackendToken();
+  await api.post("/feedback", {
+    email,
+    user_token: token,
+    session_id: sessionId,
+    helpful,
+    score_rating: scoreRating ?? null,
+  });
+}
+
 // Payment
 export interface UserPlan {
   plan: string;

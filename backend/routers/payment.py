@@ -1,3 +1,4 @@
+import logging
 import os
 from datetime import datetime
 
@@ -13,6 +14,8 @@ from services.email_service import (
     send_cancellation_request_to_owner,
 )
 from utils.auth import verify_user_token
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/payment")
 
@@ -80,8 +83,12 @@ def create_checkout_session(body: CheckoutRequest, db: Session = Depends(get_db)
             cancel_url=f"{FRONTEND_URL}/pricing?canceled=true",
             metadata={"user_email": body.email, "plan": body.plan},
         )
-    except stripe.StripeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except stripe.StripeError:
+        logger.exception("Stripe Checkout-Session fehlgeschlagen")
+        raise HTTPException(
+            status_code=502,
+            detail="Die Zahlungsseite konnte gerade nicht geöffnet werden. Bitte versuche es in ein paar Minuten erneut.",
+        )
 
     return {"url": session.url}
 

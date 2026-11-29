@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
-import { HistorySession, SessionDetail, getSession, api } from "@/lib/api";
+import { HistorySession, SessionDetail, getSession, rateAnalysis } from "@/lib/api";
 import FeedbackCard from "@/components/FeedbackCard";
 import { scoreTextColor } from "@/components/TickScore";
 
@@ -31,16 +31,10 @@ export default function HistoryTable({ sessions }: HistoryTableProps) {
   const [failedId, setFailedId] = useState<number | null>(null);
   const [ratedIds, setRatedIds] = useState<Set<number>>(new Set());
 
-  async function submitRating(sessionId: number, exerciseType: string, score: number, rating: string) {
+  async function submitRating(sessionId: number, rating: string) {
     setRatedIds((prev) => new Set(prev).add(sessionId));
     try {
-      await api.post("/feedback", {
-        session_id: sessionId,
-        exercise_type: exerciseType,
-        score,
-        helpful: rating === "passt",
-        score_rating: rating,
-      });
+      await rateAnalysis(sessionId, rating === "passt", rating);
     } catch {
       /* silent fail */
     }
@@ -140,7 +134,7 @@ export default function HistoryTable({ sessions }: HistoryTableProps) {
                               {RATINGS.map((r, i) => (
                                 <button
                                   key={r.key}
-                                  onClick={() => submitRating(s.session_id, s.exercise_type, s.score, r.key)}
+                                  onClick={() => submitRating(s.session_id, r.key)}
                                   className={`border border-line px-3 py-1.5 text-xs text-zinc-300 transition-colors hover:border-signal hover:text-chalk ${
                                     i > 0 ? "-ml-px" : ""
                                   }`}

@@ -22,7 +22,10 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Repvio — Technik-Analyse für Athleten",
+  title: {
+    default: "Repvio – Technik-Analyse für Kraftsport",
+    template: "%s | Repvio",
+  },
   description: "Lade dein Trainings-Video hoch und bekomme sofortiges Feedback zu deiner Technik.",
   manifest: "/manifest.json",
   appleWebApp: {
