@@ -189,8 +189,9 @@ def social_login(body: SocialLoginRequest, db: Session = Depends(get_db)):
         user = User(email=body.email, hashed_password=hashed, approved=0 if BETA_APPROVAL else 1)
         db.add(user)
         db.commit()
-        if not user.approved:
-            _request_approval(user, body.provider.capitalize())
+    if not user.approved:
+        # bei jedem Versuch erneut melden – falls die erste Mail nicht ankam
+        _request_approval(user, body.provider.capitalize())
     return {"email": user.email, "plan": user.plan, "approved": bool(user.approved)}
 
 
