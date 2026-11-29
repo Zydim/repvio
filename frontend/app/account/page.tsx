@@ -6,23 +6,57 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import { getUserPlan, cancelSubscription, deleteAccount } from "@/lib/api";
+import { getUserPlan, cancelSubscription, deleteAccount, UserPlan } from "@/lib/api";
 
-const PLAN_INFO: Record<string, { label: string; color: string; limit: string }> = {
-  free: { label: "Free", color: "text-zinc-400 bg-zinc-800 border-zinc-700", limit: "3 Analysen / Monat" },
-  beta: { label: "Beta", color: "text-signal-soft bg-signal/10 border-signal/30", limit: "10 Analysen / Monat" },
-  pro: { label: "Pro", color: "text-blue-300 bg-blue-950 border-blue-800", limit: "30 Analysen / Monat" },
-  elite: { label: "Elite", color: "text-amber-300 bg-amber-950 border-amber-800", limit: "100 Analysen / Monat" },
+const PLAN_INFO: Record<string, { label: string; limit: number }> = {
+  free: { label: "Free", limit: 3 },
+  beta: { label: "Beta", limit: 10 },
+  pro: { label: "Pro", limit: 30 },
+  elite: { label: "Elite", limit: 100 },
 };
+
+function errorDetail(err: unknown) {
+  return (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+}
+
+function UsageMeter({ used, limit }: { used: number; limit: number }) {
+  // Höchstens 30 Striche – bei Elite steht ein Strich für mehrere Analysen
+  const segments = Math.min(limit, 30);
+  const filled = Math.min(segments, Math.round((used / limit) * segments));
+  const ratio = used / limit;
+  const fill = ratio >= 1 ? "bg-low" : ratio >= 0.8 ? "bg-mid" : "bg-chalk";
+  return (
+    <div
+      className="flex gap-[3px]"
+      role="meter"
+      aria-label="Analysen diesen Monat"
+      aria-valuemin={0}
+      aria-valuemax={limit}
+      aria-valuenow={used}
+    >
+      {Array.from({ length: segments }).map((_, i) => (
+        <span key={i} className={`h-3 flex-1 ${i < filled ? fill : "bg-zinc-800"}`} />
+      ))}
+    </div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-4 border-b border-line py-7 md:grid-cols-[12rem_1fr] md:gap-10">
+      <h2 className="text-sm font-semibold text-zinc-400">{label}</h2>
+      <div>{children}</div>
+    </section>
+  );
+}
 
 export default function AccountPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
-  const [plan, setPlan] = useState<string | null>(null);
-  const [analyses, setAnalyses] = useState<number>(0);
+  const [planData, setPlanData] = useState<UserPlan | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
 
   useEffect(() => {
     if (status === "unauthenticated") router.push("/login");
@@ -30,139 +64,168 @@ export default function AccountPage() {
 
   useEffect(() => {
     if (!session?.user?.email) return;
-    getUserPlan(session.user.email).then((data) => {
-      setPlan(data.plan);
-      setAnalyses(data.analyses_this_month);
-    }).catch(() => {});
+    getUserPlan(session.user.email).then(setPlanData).catch(() => {});
   }, [session?.user?.email]);
 
-  if (status === "loading" || !plan) {
-    return <div className="min-h-screen bg-zinc-950" />;
+  if (status === "loading" || !planData) {
+    return <div className="min-h-screen bg-ink" />;
   }
 
+  const plan = planData.plan;
+  const used = planData.analyses_this_month;
   const info = PLAN_INFO[plan] || PLAN_INFO.free;
+  const isPaid = plan === "pro" || plan === "elite";
+  const pending = planData.pending_plan ? PLAN_INFO[planData.pending_plan] : null;
+  const pendingDate = planData.pending_plan_at
+    ? new Date(planData.pending_plan_at).toLocaleDateString("de-DE", { day: "2-digit", month: "long", year: "numeric" })
+    : null;
+  const left = Math.max(0, info.limit - used);
+
+  async function handleCancel() {
+    if (!confirm("Abo jetzt kündigen? Du kannst deinen Plan bis zum Ende des bezahlten Zeitraums weiter nutzen.")) return;
+    setCancelLoading(true);
+    try {
+      const res = await cancelSubscription();
+      setMessage({ text: res.message, ok: true });
+    } catch (err) {
+      setMessage({ text: errorDetail(err) || "Kündigung fehlgeschlagen. Schreib uns an repvio.app@gmail.com", ok: false });
+    } finally {
+      setCancelLoading(false);
+    }
+  }
+
+  async function handleDelete() {
+    const typed = prompt(
+      "Konto und alle Analysen dauerhaft löschen? Das kann nicht rückgängig gemacht werden.\n\nTippe LÖSCHEN zur Bestätigung:"
+    );
+    if (typed?.trim().toUpperCase() !== "LÖSCHEN") return;
+    setDeleteLoading(true);
+    try {
+      await deleteAccount();
+      signOut({ callbackUrl: "/" });
+    } catch (err) {
+      setMessage({ text: errorDetail(err) || "Löschen fehlgeschlagen. Bitte versuche es noch einmal.", ok: false });
+      setDeleteLoading(false);
+    }
+  }
 
   return (
-    <div className="min-h-screen bg-zinc-950 flex flex-col">
+    <div className="min-h-screen bg-ink text-chalk flex flex-col">
       <Navbar />
 
-      <main className="max-w-2xl mx-auto px-4 md:px-6 py-10 flex-1 w-full">
-        <h1 className="text-2xl md:text-3xl font-bold mb-8">Mein Account</h1>
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 md:px-8 md:py-14">
+        <h1 className="font-display text-5xl font-extrabold uppercase leading-[0.9] md:text-7xl">Account</h1>
+        <p className="mt-3 truncate text-sm text-zinc-400">{session?.user?.email}</p>
 
-        {/* Profile */}
-        <div className="bg-white/3 border border-white/8 rounded-2xl p-6 mb-4">
-          <h2 className="text-xs text-zinc-500 uppercase tracking-wider mb-4">Profil</h2>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-zinc-400 mb-1">E-Mail</p>
-              <p className="font-medium">{session?.user?.email}</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Plan */}
-        <div className="bg-white/3 border border-white/8 rounded-2xl p-6 mb-4">
-          <h2 className="text-xs text-zinc-500 uppercase tracking-wider mb-4">Aktueller Plan</h2>
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <span className={`text-sm font-semibold px-3 py-1 rounded-full border ${info.color}`}>
-                {info.label}
-              </span>
-              <p className="text-sm text-zinc-400 mt-2">{info.limit}</p>
-              <p className="text-xs text-zinc-500 mt-1">
-                Diesen Monat genutzt: <span className="text-white">{analyses}</span>
-              </p>
-            </div>
-            {plan === "free" && (
-              <Link
-                href="/pricing"
-                className="text-sm text-ink px-4 py-2 rounded-xl font-bold bg-signal hover:bg-signal-strong transition-colors"
-              >
-                Upgraden
-              </Link>
-            )}
-          </div>
-        </div>
-
-        {/* Messages */}
         {message && (
-          <div className="bg-emerald-950/50 border border-emerald-800 rounded-xl px-4 py-3 mb-4">
-            <p className="text-emerald-300 text-sm">{message}</p>
-          </div>
+          <p
+            role="status"
+            className={`mt-8 border-l-2 pl-4 text-sm ${message.ok ? "border-good text-good" : "border-low text-low"}`}
+          >
+            {message.text}
+          </p>
         )}
 
-        {/* Abo kündigen */}
-        {plan !== "free" && plan !== "beta" && (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 mb-4">
-            <h2 className="text-xs text-zinc-500 uppercase tracking-wider mb-4">Abonnement</h2>
-            <p className="text-sm text-zinc-400 mb-4">
-              Dein Abo läuft bis zum Ende des Abrechnungszeitraums weiter und wird dann nicht verlängert.
-            </p>
-            <button
-              onClick={async () => {
-                if (!confirm("Abo jetzt kündigen? Du kannst deinen Plan bis zum Ende des bezahlten Zeitraums weiter nutzen.")) return;
-                setCancelLoading(true);
-                try {
-                  const res = await cancelSubscription();
-                  setMessage(res.message);
-                } catch (err: unknown) {
-                  const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-                  setMessage(detail || "Fehler beim Kündigen. Bitte kontaktiere repvio.app@gmail.com");
-                } finally {
-                  setCancelLoading(false);
-                }
-              }}
-              disabled={cancelLoading}
-              className="text-sm font-medium text-amber-400 hover:text-amber-300 border border-amber-900/50 px-4 py-2 rounded-lg transition-colors disabled:opacity-40"
-            >
-              {cancelLoading ? "Wird gekündigt..." : "Jetzt kündigen"}
-            </button>
-          </div>
-        )}
-
-        {/* Danger Zone */}
-        <div className="bg-zinc-900 border border-red-900/30 rounded-2xl p-6">
-          <h2 className="text-xs text-red-500 uppercase tracking-wider mb-4">Gefahrenzone</h2>
-          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-white mb-1">Konto löschen</p>
-              <p className="text-xs text-zinc-500">
-                {plan === "beta"
-                  ? "Beta-Accounts können nicht selbst gelöscht werden. Wende dich an repvio.app@gmail.com"
-                  : "Alle Daten und Analysen werden dauerhaft gelöscht. Ein laufendes Abo wird dabei sofort beendet."}
-              </p>
+        <div className="mt-10 border-t border-line">
+          {/* Plan + Nutzung */}
+          <Row label="Plan">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="font-display text-6xl font-extrabold uppercase leading-[0.85]">
+                  {info.label}
+                  {plan === "elite" && <span className="ml-2 inline-block h-3 w-3 bg-signal align-top" aria-hidden />}
+                </p>
+                <p className="mt-2 text-sm text-zinc-400">{info.limit} Analysen pro Monat</p>
+              </div>
+              {plan === "free" && (
+                <Link
+                  href="/pricing"
+                  className="rounded-md bg-signal px-5 py-2.5 text-sm font-semibold text-ink hover:bg-signal-soft transition-colors"
+                >
+                  Upgraden
+                </Link>
+              )}
+              {isPaid && (
+                <Link href="/pricing" className="text-sm text-zinc-300 underline decoration-zinc-600 underline-offset-4 hover:text-chalk">
+                  Plan wechseln
+                </Link>
+              )}
             </div>
+
+            {pending && pendingDate && (
+              <p className="mt-4 border-l-2 border-mid pl-4 text-sm text-zinc-300">
+                Ab dem {pendingDate} wechselst du zu <strong className="text-chalk">{pending.label}</strong>.
+              </p>
+            )}
+          </Row>
+
+          <Row label="Diesen Monat">
+            <div className="mb-3 flex items-baseline justify-between">
+              <p className="font-mono text-sm tabular">
+                <span className="text-xl font-semibold text-chalk">{used}</span>
+                <span className="text-zinc-500"> / {info.limit} genutzt</span>
+              </p>
+              <p className="font-mono text-xs text-zinc-400 tabular">{left} übrig</p>
+            </div>
+            <UsageMeter used={used} limit={info.limit} />
+            {left === 0 && (
+              <p className="mt-3 text-sm text-zinc-400">
+                Dein Kontingent ist aufgebraucht. Es setzt sich zum Monatsanfang zurück
+                {plan !== "elite" && plan !== "beta" && (
+                  <>
+                    {" "}
+                    oder du{" "}
+                    <Link href="/pricing" className="text-chalk underline underline-offset-4">
+                      wechselst den Plan
+                    </Link>
+                  </>
+                )}
+                .
+              </p>
+            )}
+          </Row>
+
+          {/* Abo kündigen */}
+          {isPaid && (
+            <Row label="Abonnement">
+              <p className="max-w-md text-sm text-zinc-300">
+                Nach der Kündigung läuft dein Abo bis zum Ende des bezahlten Zeitraums weiter und wird dann nicht verlängert.
+              </p>
+              <button
+                onClick={handleCancel}
+                disabled={cancelLoading}
+                className="mt-4 rounded-md border border-zinc-600 px-4 py-2 text-sm font-medium text-chalk transition-colors hover:border-chalk disabled:opacity-40"
+              >
+                {cancelLoading ? "Wird gekündigt …" : "Abo kündigen"}
+              </button>
+            </Row>
+          )}
+
+          {/* Konto löschen */}
+          <Row label="Konto löschen">
+            <p className="max-w-md text-sm text-zinc-300">
+              {plan === "beta"
+                ? "Beta-Accounts können nicht selbst gelöscht werden. Schreib uns an repvio.app@gmail.com."
+                : "Dein Konto und alle Analysen werden dauerhaft gelöscht. Ein laufendes Abo endet dabei sofort."}
+            </p>
             {plan !== "beta" && (
               <button
-                onClick={async () => {
-                  const typed = prompt('Konto und alle Analysen dauerhaft löschen? Das kann nicht rückgängig gemacht werden.\n\nTippe LÖSCHEN zur Bestätigung:');
-                  if (typed?.trim().toUpperCase() !== "LÖSCHEN") return;
-                  setDeleteLoading(true);
-                  try {
-                    await deleteAccount();
-                    signOut({ callbackUrl: "/" });
-                  } catch (err: unknown) {
-                    const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-                    setMessage(detail || "Fehler beim Löschen. Bitte versuche es erneut.");
-                    setDeleteLoading(false);
-                  }
-                }}
+                onClick={handleDelete}
                 disabled={deleteLoading}
-                className="text-sm text-red-400 hover:text-red-300 transition-colors border border-red-900/50 px-4 py-2 rounded-lg disabled:opacity-40 whitespace-nowrap"
+                className="mt-4 rounded-md border border-low/50 px-4 py-2 text-sm font-medium text-low transition-colors hover:border-low hover:bg-low/10 disabled:opacity-40"
               >
-                {deleteLoading ? "Wird gelöscht..." : "Konto löschen"}
+                {deleteLoading ? "Wird gelöscht …" : "Konto dauerhaft löschen"}
               </button>
             )}
-          </div>
-          <div className="border-t border-zinc-800 mt-4 pt-4">
-            <button
-              onClick={() => signOut({ callbackUrl: "/" })}
-              className="text-sm text-zinc-500 hover:text-zinc-300 transition-colors"
-            >
-              Abmelden
-            </button>
-          </div>
+          </Row>
         </div>
+
+        <button
+          onClick={() => signOut({ callbackUrl: "/" })}
+          className="mt-8 text-sm text-zinc-400 underline decoration-zinc-700 underline-offset-4 hover:text-chalk"
+        >
+          Abmelden
+        </button>
       </main>
 
       <Footer />

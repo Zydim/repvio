@@ -1,42 +1,34 @@
 "use client";
 
-import { Fragment, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { useState } from "react";
+import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { HistorySession, SessionDetail, getSession, api } from "@/lib/api";
 import FeedbackCard from "@/components/FeedbackCard";
+import { scoreTextColor } from "@/components/TickScore";
 
 interface HistoryTableProps {
   sessions: HistorySession[];
 }
 
-function ScoreBadge({ score }: { score: number }) {
-  const color =
-    score >= 80
-      ? "bg-green-900/60 text-green-400 border-green-800"
-      : score >= 60
-      ? "bg-yellow-900/60 text-yellow-400 border-yellow-800"
-      : "bg-red-900/60 text-red-400 border-red-800";
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border ${color}`}>
-      {score}
-    </span>
-  );
-}
+const RATINGS = [
+  { key: "zu_streng", label: "Zu streng" },
+  { key: "passt", label: "Passt" },
+  { key: "zu_grosszuegig", label: "Zu großzügig" },
+] as const;
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("de-DE", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+function formatDay(iso: string) {
+  return new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
+}
+function formatTime(iso: string) {
+  return new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 }
 
 export default function HistoryTable({ sessions }: HistoryTableProps) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [details, setDetails] = useState<Record<number, SessionDetail>>({});
   const [loadingId, setLoadingId] = useState<number | null>(null);
+  const [failedId, setFailedId] = useState<number | null>(null);
   const [ratedIds, setRatedIds] = useState<Set<number>>(new Set());
 
   async function submitRating(sessionId: number, exerciseType: string, score: number, rating: string) {
@@ -49,7 +41,9 @@ export default function HistoryTable({ sessions }: HistoryTableProps) {
         helpful: rating === "passt",
         score_rating: rating,
       });
-    } catch { /* silent fail */ }
+    } catch {
+      /* silent fail */
+    }
   }
 
   async function toggleRow(sessionId: number) {
@@ -58,13 +52,14 @@ export default function HistoryTable({ sessions }: HistoryTableProps) {
       return;
     }
     setExpandedId(sessionId);
+    setFailedId(null);
     if (!details[sessionId]) {
       setLoadingId(sessionId);
       try {
         const detail = await getSession(sessionId);
         setDetails((prev) => ({ ...prev, [sessionId]: detail }));
       } catch {
-        // ignore
+        setFailedId(sessionId);
       } finally {
         setLoadingId(null);
       }
@@ -73,87 +68,98 @@ export default function HistoryTable({ sessions }: HistoryTableProps) {
 
   if (sessions.length === 0) {
     return (
-      <p className="text-center text-zinc-500 py-12">
-        Noch keine Trainings-Sessions gefunden.
-      </p>
+      <div className="border border-line bg-surface px-5 py-12 md:px-8">
+        <p className="font-display text-3xl font-extrabold uppercase leading-none text-chalk">Noch leer</p>
+        <p className="mt-3 max-w-sm text-sm text-zinc-400">
+          Lade dein erstes Trainings-Video hoch. Jede Analyse landet hier, damit du sehen kannst, wie sich deine Technik entwickelt.
+        </p>
+        <Link
+          href="/analyze"
+          className="mt-6 inline-flex items-center rounded-md bg-signal px-5 py-2.5 text-sm font-semibold text-ink hover:bg-signal-soft transition-colors"
+        >
+          Erstes Video analysieren
+        </Link>
+      </div>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-white/8">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-white/8 text-zinc-500 text-xs uppercase tracking-wider">
-            <th className="text-left px-4 py-3">Datum</th>
-            <th className="text-left px-4 py-3">Übung</th>
-            <th className="text-left px-4 py-3">Score</th>
-            <th className="text-left px-4 py-3 hidden sm:table-cell">Kurzfeedback</th>
-            <th className="px-4 py-3"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {sessions.map((s) => (
-            <Fragment key={s.session_id}>
-              <tr
+    <section className="border border-line bg-surface">
+      <header className="flex items-end justify-between border-b border-line px-5 py-4">
+        <h2 className="font-display text-2xl font-extrabold uppercase leading-none text-chalk">Alle Analysen</h2>
+        <p className="font-mono text-xs text-zinc-500 tabular">{sessions.length} gesamt</p>
+      </header>
+
+      <ul className="divide-y divide-line">
+        {sessions.map((s) => {
+          const open = expandedId === s.session_id;
+          return (
+            <li key={s.session_id}>
+              <button
                 onClick={() => toggleRow(s.session_id)}
-                className="border-b border-white/6 hover:bg-white/4 cursor-pointer transition-colors"
+                aria-expanded={open}
+                className={`grid w-full grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-ink/60 sm:grid-cols-[4rem_10rem_minmax(0,1fr)_auto] ${
+                  open ? "bg-ink/60" : ""
+                }`}
               >
-                <td className="px-4 py-3 text-zinc-300 whitespace-nowrap">
-                  {formatDate(s.created_at)}
-                </td>
-                <td className="px-4 py-3 text-zinc-200 font-medium">{s.exercise_type}</td>
-                <td className="px-4 py-3">
-                  <ScoreBadge score={s.score} />
-                </td>
-                <td className="px-4 py-3 text-zinc-400 hidden sm:table-cell max-w-xs truncate">
-                  {s.overall}
-                </td>
-                <td className="px-4 py-3 text-zinc-500">
-                  {expandedId === s.session_id ? (
-                    <ChevronUp className="w-4 h-4" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4" />
-                  )}
-                </td>
-              </tr>
-              {expandedId === s.session_id && (
-                <tr key={`${s.session_id}-detail`}>
-                  <td colSpan={5} className="px-4 py-4 bg-white/2">
-                    {loadingId === s.session_id ? (
-                      <p className="text-zinc-500 text-sm py-4 text-center">Lade Details...</p>
-                    ) : details[s.session_id] ? (
-                      <>
-                        {/* Score Rating Widget */}
-                        <div className="mb-4 bg-white/3 border border-white/8 rounded-2xl px-5 py-3">
-                          {ratedIds.has(s.session_id) ? (
-                            <p className="text-sm text-emerald-400 text-center py-0.5">Danke für dein Feedback!</p>
-                          ) : (
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                              <p className="text-xs text-zinc-400 shrink-0">War der Score fair?</p>
-                              <div className="flex gap-2 flex-wrap">
-                                {(["zu_streng", "passt", "zu_grosszuegig"] as const).map((rating) => (
-                                  <button
-                                    key={rating}
-                                    onClick={(e) => { e.stopPropagation(); submitRating(s.session_id, s.exercise_type, s.score, rating); }}
-                                    className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-signal/20 hover:border-signal/50 border border-white/10 text-xs text-zinc-300 transition-all"
-                                  >
-                                    {rating === "zu_streng" ? "Zu streng" : rating === "passt" ? "Passt" : "Zu großzügig"}
-                                  </button>
-                                ))}
-                              </div>
+                <span className={`font-display text-4xl font-extrabold leading-none tabular ${scoreTextColor(s.score)}`}>
+                  {s.score}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-chalk">{s.exercise_type}</span>
+                  <span className="mt-0.5 block font-mono text-xs text-zinc-500 tabular">
+                    {formatDay(s.created_at)}, {formatTime(s.created_at)}
+                  </span>
+                </span>
+                <span className="hidden truncate text-sm text-zinc-400 sm:block">{s.overall}</span>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform ${open ? "rotate-180" : ""}`}
+                  aria-hidden
+                />
+              </button>
+
+              {open && (
+                <div className="border-t border-line bg-ink px-3 py-4 sm:px-5 sm:py-5">
+                  {loadingId === s.session_id ? (
+                    <p className="py-6 font-mono text-xs text-zinc-500">Protokoll wird geladen …</p>
+                  ) : failedId === s.session_id ? (
+                    <p className="py-6 text-sm text-low">
+                      Die Analyse konnte nicht geladen werden. Klappe die Zeile zu und öffne sie erneut.
+                    </p>
+                  ) : details[s.session_id] ? (
+                    <div className="space-y-4">
+                      <FeedbackCard {...details[s.session_id].feedback} selectedExercise={s.exercise_type} />
+
+                      <div className="flex flex-col gap-3 border border-line px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                        {ratedIds.has(s.session_id) ? (
+                          <p className="text-sm text-good">Danke, deine Einschätzung hilft uns, die Bewertung zu verbessern.</p>
+                        ) : (
+                          <>
+                            <p className="text-sm text-zinc-300">War der Score fair?</p>
+                            <div className="flex">
+                              {RATINGS.map((r, i) => (
+                                <button
+                                  key={r.key}
+                                  onClick={() => submitRating(s.session_id, s.exercise_type, s.score, r.key)}
+                                  className={`border border-line px-3 py-1.5 text-xs text-zinc-300 transition-colors hover:border-signal hover:text-chalk ${
+                                    i > 0 ? "-ml-px" : ""
+                                  }`}
+                                >
+                                  {r.label}
+                                </button>
+                              ))}
                             </div>
-                          )}
-                        </div>
-                        <FeedbackCard {...details[s.session_id].feedback} selectedExercise={s.exercise_type} />
-                      </>
-                    ) : null}
-                  </td>
-                </tr>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
               )}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
-    </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

@@ -1,13 +1,50 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
+import Link from "next/link";
 import HistoryTable from "@/components/HistoryTable";
 import ProgressChart from "@/components/ProgressChart";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import { HistorySession, getHistory } from "@/lib/api";
-import { api } from "@/lib/api";
+import { scoreTextColor } from "@/components/TickScore";
+import { HistorySession, getHistory, api } from "@/lib/api";
+
+function Figures({ sessions }: { sessions: HistorySession[] }) {
+  const stats = useMemo(() => {
+    const scores = sessions.map((s) => s.score);
+    const recent = scores.slice(0, 5); // History kommt neueste zuerst
+    return {
+      count: sessions.length,
+      best: Math.max(...scores),
+      avg: Math.round(recent.reduce((a, b) => a + b, 0) / recent.length),
+      exercises: new Set(sessions.map((s) => s.exercise_type)).size,
+    };
+  }, [sessions]);
+
+  const items = [
+    { k: String(stats.count), v: "Analysen", cls: "text-chalk" },
+    { k: String(stats.best), v: "Bester Score", cls: scoreTextColor(stats.best) },
+    { k: String(stats.avg), v: "Ø letzte 5", cls: scoreTextColor(stats.avg) },
+    { k: String(stats.exercises), v: stats.exercises === 1 ? "Übung" : "Übungen", cls: "text-chalk" },
+  ];
+
+  return (
+    <dl className="grid grid-cols-2 border border-line bg-surface sm:grid-cols-4">
+      {items.map((f, i) => (
+        <div
+          key={f.v}
+          className={`px-5 py-5 ${i % 2 === 1 ? "border-l border-line" : ""} ${i >= 2 ? "border-t border-line sm:border-t-0" : ""} ${
+            i === 2 ? "sm:border-l" : ""
+          }`}
+        >
+          <dt className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">{f.v}</dt>
+          <dd className={`mt-2 font-display text-5xl font-extrabold leading-none tabular ${f.cls}`}>{f.k}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 export default function DashboardPage() {
   const { data: session } = useSession();
@@ -28,7 +65,7 @@ export default function DashboardPage() {
       .then(setSessions)
       .catch((err) => {
         const msg = err?.response?.data?.detail ?? err?.message ?? "Unbekannter Fehler";
-        setError(`Fehler beim Laden der History: ${msg}`);
+        setError(`Dein Verlauf konnte nicht geladen werden (${msg}). Lade die Seite neu.`);
       })
       .finally(() => setLoading(false));
   }, [session?.user?.email]);
@@ -39,77 +76,82 @@ export default function DashboardPage() {
     setFeedbackSending(true);
     setFeedbackError(null);
     try {
-      await api.post("/auth/beta-feedback", {
-        message: feedbackText.trim(),
-      });
+      await api.post("/auth/beta-feedback", { message: feedbackText.trim() });
       setFeedbackSuccess(true);
       setFeedbackText("");
     } catch {
-      setFeedbackError("Fehler beim Senden. Bitte erneut versuchen.");
+      setFeedbackError("Senden fehlgeschlagen. Bitte versuche es noch einmal.");
     } finally {
       setFeedbackSending(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-zinc-950 flex flex-col">
+    <div className="min-h-screen bg-ink text-chalk flex flex-col">
       <Navbar />
 
-      <main className="max-w-4xl mx-auto px-4 md:px-6 py-8 md:py-12 flex-1 w-full">
-        <h1 className="text-2xl md:text-3xl font-bold mb-2">Dashboard</h1>
-        <p className="text-zinc-400 mb-8 md:mb-10 text-sm">
-          {session?.user?.email ?? ""}
-        </p>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 md:px-8 md:py-14">
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <h1 className="font-display text-5xl font-extrabold uppercase leading-[0.9] md:text-7xl">Verlauf</h1>
+          <Link
+            href="/analyze"
+            className="inline-flex items-center justify-center self-start rounded-md bg-signal px-5 py-2.5 text-sm font-semibold text-ink hover:bg-signal-soft transition-colors sm:self-auto"
+          >
+            Neue Analyse
+          </Link>
+        </div>
 
-        {loading && (
-          <p className="text-zinc-500 text-sm py-12 text-center">Lade Sessions...</p>
-        )}
-        {error && (
-          <p className="text-sm text-red-400 mb-6">{error}</p>
-        )}
+        {loading && <p className="py-16 font-mono text-xs text-zinc-500">Verlauf wird geladen …</p>}
+        {error && <p className="mb-6 border-l-2 border-low pl-4 text-sm text-low">{error}</p>}
+
         {sessions !== null && !loading && (
-          <>
+          <div className="space-y-6">
+            {sessions.length > 0 && <Figures sessions={sessions} />}
             <ProgressChart sessions={sessions} />
             <HistoryTable sessions={sessions} />
-          </>
+          </div>
         )}
 
         {/* Beta Feedback */}
-        <div className="mt-12 bg-zinc-900 border border-zinc-700 rounded-2xl p-6">
-          <h2 className="text-sm font-semibold text-zinc-200 mb-1">Beta-Feedback</h2>
-          <p className="text-xs text-zinc-500 mb-4">
-            Was gefällt dir? Was fehlt? Feedback ist anonym — sei ehrlich.
-          </p>
+        <section className="mt-14 grid gap-6 border-t border-line pt-10 md:grid-cols-[1fr_1.6fr] md:gap-12">
+          <div>
+            <h2 className="font-display text-3xl font-extrabold uppercase leading-none">Beta-Feedback</h2>
+            <p className="mt-3 max-w-xs text-sm text-zinc-400">
+              Was gefällt dir, was fehlt? Dein Feedback ist anonym, sei ruhig ehrlich.
+            </p>
+          </div>
           {feedbackSuccess ? (
-            <div className="bg-emerald-950/50 border border-emerald-800 rounded-xl px-4 py-3">
-              <p className="text-good text-sm">Danke für dein Feedback!</p>
-            </div>
+            <p className="self-center border-l-2 border-good pl-4 text-sm text-good">
+              Danke, dein Feedback ist angekommen.
+            </p>
           ) : (
             <form onSubmit={handleFeedbackSubmit} className="space-y-3">
+              <label htmlFor="beta-feedback" className="sr-only">
+                Dein Feedback
+              </label>
               <textarea
+                id="beta-feedback"
                 value={feedbackText}
                 onChange={(e) => setFeedbackText(e.target.value)}
-                placeholder="z.B. Die Analyse bei Klimmzügen war super genau. Ich würde mir noch wünschen..."
+                placeholder="z. B. Die Analyse bei Klimmzügen war genau. Ich würde mir noch wünschen …"
                 rows={4}
                 maxLength={2000}
-                className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3 text-sm text-zinc-200 placeholder-zinc-600 resize-none focus:outline-none focus:border-zinc-500 transition-colors"
+                className="w-full resize-none border border-line bg-surface px-4 py-3 text-sm text-zinc-200 placeholder-zinc-600 transition-colors focus:border-zinc-500 focus:outline-none"
               />
               <div className="flex items-center justify-between">
-                <span className="text-xs text-zinc-600">{feedbackText.length}/2000</span>
+                <span className="font-mono text-xs text-zinc-600 tabular">{feedbackText.length}/2000</span>
                 <button
                   type="submit"
                   disabled={!feedbackText.trim() || feedbackSending}
-                  className="px-5 py-2 text-ink text-sm font-bold rounded-xl bg-signal hover:bg-signal-strong transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="rounded-md bg-chalk px-5 py-2 text-sm font-semibold text-ink transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {feedbackSending ? "Wird gesendet..." : "Feedback senden"}
+                  {feedbackSending ? "Wird gesendet …" : "Feedback senden"}
                 </button>
               </div>
-              {feedbackError && (
-                <p className="text-xs text-red-400">{feedbackError}</p>
-              )}
+              {feedbackError && <p className="text-xs text-low">{feedbackError}</p>}
             </form>
           )}
-        </div>
+        </section>
       </main>
 
       <Footer />
