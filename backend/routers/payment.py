@@ -28,6 +28,11 @@ PRICE_MAP = {
     "elite": os.getenv("STRIPE_PRICE_ELITE", "price_1TGPZx1Mjn2g7FFmAebOA3ek"),
 }
 
+# Neu buchbar ist nur Pro. Elite bleibt im PRICE_MAP, damit bestehende Elite-Abos
+# (Webhooks, Kündigung, Wechsel zurück) weiter funktionieren.
+BOOKABLE_PLANS = {"pro"}
+NOT_BOOKABLE_DETAIL = "Dieser Plan kann nicht mehr neu gebucht werden."
+
 # Abo-Status, bei denen der Nutzer kein bezahltes Abo mehr hat
 ENDED_SUBSCRIPTION_STATUSES = {"canceled", "unpaid", "incomplete_expired"}
 
@@ -57,6 +62,8 @@ class CheckoutRequest(BaseModel):
 def create_checkout_session(body: CheckoutRequest, db: Session = Depends(get_db)):
     if body.plan not in PRICE_MAP:
         raise HTTPException(status_code=400, detail="Ungültiger Plan.")
+    if body.plan not in BOOKABLE_PLANS:
+        raise HTTPException(status_code=400, detail=NOT_BOOKABLE_DETAIL)
 
     user = db.query(User).filter(User.email == body.email).first()
     if not user:
@@ -121,6 +128,9 @@ def change_plan(body: ChangePlanRequest, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(status_code=404, detail="Benutzer nicht gefunden.")
     apply_pending_plan(user, db)
+    # Wechsel zu Elite nur, um einen vorgemerkten Downgrade eines Elite-Nutzers abzubrechen
+    if body.plan not in BOOKABLE_PLANS and body.plan != user.plan:
+        raise HTTPException(status_code=400, detail=NOT_BOOKABLE_DETAIL)
     if user.plan not in PRICE_MAP or not user.stripe_subscription_id:
         raise HTTPException(status_code=400, detail="Kein aktives Abo gefunden. Bitte schließe zuerst ein Abo ab.")
 

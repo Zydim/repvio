@@ -25,7 +25,7 @@ const PLANS = [
   {
     id: "pro",
     name: "Pro",
-    price: "9,99",
+    price: "5",
     period: "/ Monat",
     features: [
       "30 Video-Analysen / Monat",
@@ -34,12 +34,16 @@ const PLANS = [
     ],
     cta: "Pro wählen",
     popular: true,
+    badge: "Gründerpreis",
+    note: "Der Preis bleibt für dich, solange dein Abo läuft.",
   },
   {
+    // Nicht mehr buchbar – wird nur Nutzern angezeigt, die Elite schon haben
     id: "elite",
     name: "Elite",
-    price: "19,99",
-    period: "/ Monat",
+    price: "–",
+    period: "bestehender Plan",
+    legacy: true,
     features: [
       "100 Video-Analysen / Monat",
       "Technik-Feedback mit Score",
@@ -111,6 +115,7 @@ function PricingContent() {
 
   const PAID_PLANS = ["pro", "elite"];
   const hasPaidPlan = PAID_PLANS.includes(currentPlan);
+  const visiblePlans = PLANS.filter((p) => !("legacy" in p) || p.id === currentPlan);
 
   const pendingDate = pendingPlanAt
     ? new Date(pendingPlanAt.endsWith("Z") ? pendingPlanAt : pendingPlanAt + "Z").toLocaleDateString("de-DE")
@@ -195,14 +200,10 @@ function PricingContent() {
             </h1>
             <p className="mt-5 text-zinc-400 md:text-lg">Mehr Analysen, bessere Technik, schnellere Fortschritte.</p>
           </div>
-          <div className="border-l-2 border-signal pl-4 max-w-xs">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-signal">Early Bird · erste 100 Nutzer</p>
-            <p className="mt-1 text-sm text-chalk">Pro für 7,99 € statt 9,99 € / Monat</p>
-          </div>
         </div>
 
-        <div className="grid border border-line md:grid-cols-3">
-          {PLANS.map((plan, idx) => (
+        <div className={`grid border border-line ${visiblePlans.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2 max-w-4xl"}`}>
+          {visiblePlans.map((plan, idx) => (
             <div
               key={plan.id}
               className={`relative flex flex-col p-6 md:p-8 ${idx > 0 ? "border-t border-line md:border-t-0 md:border-l" : ""} ${
@@ -214,14 +215,17 @@ function PricingContent() {
               <div className="mb-8">
                 <div className="mb-6 flex items-center justify-between">
                   <h3 className="font-display text-3xl font-extrabold uppercase text-chalk">{plan.name}</h3>
-                  {plan.popular && (
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-signal">Beliebt</span>
+                  {"badge" in plan && (
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-signal">{plan.badge}</span>
                   )}
                 </div>
                 <p className="flex items-baseline gap-2">
                   <span className="font-display text-6xl font-extrabold text-chalk tabular">{plan.price}</span>
-                  <span className="text-zinc-400">€ {plan.period}</span>
+                  <span className="text-zinc-400">
+                    {"legacy" in plan ? plan.period : `€ ${plan.period}`}
+                  </span>
                 </p>
+                {"note" in plan && <p className="mt-3 text-sm text-zinc-400">{plan.note}</p>}
               </div>
 
               <ul className="mb-8 flex-1 divide-y divide-line border-y border-line">
