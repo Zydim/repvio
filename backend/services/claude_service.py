@@ -5,9 +5,13 @@ import logging
 import os
 import subprocess
 import tempfile
+from typing import Literal
+
 import anthropic
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
+
+from services.fehlerkatalog import SONSTIGE, katalog_fuer, katalog_text
 
 load_dotenv(override=True)
 
@@ -27,41 +31,52 @@ TEILSCORE_KEYS = ["haltung", "gelenke", "rom", "bewegungsfluss", "gesamteindruck
 
 # --- Antwort-Schema (Structured Outputs: Claude MUSS exakt dieses JSON liefern) ---
 
-class Teilscores(BaseModel):
-    haltung: int = Field(description="Haltung & Wirbelsäule, 0-20")
-    gelenke: int = Field(description="Gelenkstellungen, 0-20")
-    rom: int = Field(description="Bewegungsumfang, 0-20")
-    bewegungsfluss: int = Field(description="Bewegungsfluss, 0-20")
-    gesamteindruck: int = Field(description="Gesamteindruck, 0-20")
-
-
-class Correction(BaseModel):
-    fehler: str = Field(description="Konkret was falsch ist + in welcher Bewegungsphase")
+class Abzug(BaseModel):
+    fehler_id: str = Field(description="ID aus dem Fehlerkatalog der Übung, z.B. 'zu_flach' – oder sonstiges_leicht/_technisch/_kritisch")
+    kategorie: Literal["haltung", "gelenke", "rom", "bewegungsfluss", "gesamteindruck"] = Field(
+        description="Kategorie laut Katalog (bei sonstiges_* frei wählen)"
+    )
+    sicherheit: Literal["eindeutig", "vermutet"] = Field(
+        description="'eindeutig' nur, wenn der Fehler auf den Bildern klar zu sehen ist – sonst 'vermutet'"
+    )
+    beleg: str = Field(description="Was genau zu sehen ist und in welcher Bewegungsphase/Wiederholung – konkret, 1 Satz")
     korrektur: str = Field(description="1 Satz Anweisung, wie es richtig geht")
+
+
+class Feinschliff(BaseModel):
+    kategorie: Literal["haltung", "gelenke", "rom", "bewegungsfluss", "gesamteindruck"]
+    beobachtung: str = Field(description="Konkrete kleine Unsauberkeit, die zu sehen ist – 1 kurzer Satz")
 
 
 class NaechsterSchritt(BaseModel):
     tipp: str = Field(description="Was der Athlet beim nächsten Training konkret anders macht — 1-2 Sätze")
-    score_potenzial: str = Field(description="Realistische Punktverbesserung, z.B. '+3-5 Punkte'")
+    behebt: list[str] = Field(description="fehler_ids aus 'abzuege', die dieser Tipp behebt – leere Liste bei reinem Feinschliff")
 
 
 class AnalysisResult(BaseModel):
+    bewertbar: bool = Field(description="false nur, wenn das Video keine verlässliche Bewertung zulässt (siehe Schritt 0)")
+    nicht_bewertbar_grund: str = Field(
+        description="Nur bei bewertbar=false: 1-2 Sätze, was fehlt und wie der Nutzer neu filmen soll. Sonst leerer String."
+    )
     exercise_detected: str = Field(
         description="Übung, die im Video zu sehen ist — exakt der vom Nutzer angegebene Name, wenn korrekt, sonst der echte Name"
     )
-    teilscores: Teilscores
+    falsche_uebung: bool = Field(description="true, wenn das Video eine andere Übung zeigt als angegeben")
+    abzuege: list[Abzug] = Field(
+        description="Jeder Fehler aus dem Katalog, den du siehst – höchstens einmal pro fehler_id. Leere Liste bei sauberer Technik."
+    )
+    feinschliff: list[Feinschliff] = Field(
+        description="0-3 kleine, tatsächlich sichtbare Unsauberkeiten unterhalb der Katalog-Schwelle (je −1 Punkt). Leer, wenn nichts zu sehen ist."
+    )
     overall: str = Field(
-        description="2 Sätze: 1. Anerkennung + stärkste Beobachtung. 2. Wichtigster Verbesserungspunkt. "
+        description="2 Sätze: 1. Anerkennung + stärkste Beobachtung. 2. Wichtigster Verbesserungspunkt (oder Feinschliff, wenn keine Abzüge). "
         "Bei einseitigen Übungen: welche Seite (links/rechts)."
     )
     positives: list[str] = Field(description="1-3 konkrete Stärken — nur was tatsächlich gut ist")
-    corrections: list[Correction] = Field(
-        description="0-2 Einträge, NUR echte Technikfehler. Leere Liste, wenn es keine gibt. Keine erfundenen Korrekturen."
-    )
     verletzungsrisiko: str = Field(description="Beginnt mit 'niedrig', 'mittel' oder 'erhöht', dann ' — ' und max. 1 Satz")
     cue: str = Field(description="1 kurzer prägnanter Coaching-Cue, max. 10 Wörter")
     naechste_schritte: list[NaechsterSchritt] = Field(
-        description="1-3 Einträge: was der Athlet in den Kategorien mit den niedrigsten Teilscores ändern muss, um dort Punkte zu holen"
+        description="1-3 Einträge, zuerst die Tipps zu den größten Abzügen; ohne Abzüge 1 Feinschliff-Tipp"
     )
 
 # Cached system prompt — stays constant across all analyses
@@ -90,11 +105,11 @@ SYSTEM_PROMPT = [
             "Diese Punkte gehören maximal als optionaler Tipp in naechste_schritte — kein Punktabzug.\n"
             "- Kamerahinweise gehören in 'overall' als Nebensatz, fließen aber NICHT in den Score ein.\n"
             "- Schweres Gewicht / Zusatzgewicht: Leichter Schwung, minimales Kipping oder leicht "
-            "eingeschränkte ROM sind bei hoher Last NORMAL — maximal 1-2 Punkte Abzug pro Kategorie.\n"
+            "eingeschränkte ROM sind bei hoher Last NORMAL — kein Abzug, solange es nicht deutlich ist.\n"
             "- Bewerte das Gesamtbild der Bewegung über alle Frames, nicht einzelne Frames isoliert.\n"
             "- KEINE medizinischen Diagnosen. Beschreibe Risiken als biomechanische Belastung.\n"
             "- FALSCHE ÜBUNG: Wenn das Video eine andere Übung zeigt als angegeben — auch ähnliche Übungen "
-            "(z.B. Face Pulls statt Seitheben, RDL statt Kreuzheben) — vergib maximal 30 Punkte gesamt. "
+            "(z.B. Face Pulls statt Seitheben, RDL statt Kreuzheben) — setze falsche_uebung=true. "
             "Erkläre klar was gezeigt wird, was die Unterschiede sind, und was der Nutzer tun soll.\n\n"
 
             "STUDIO-UMGEBUNG:\n"
@@ -135,40 +150,30 @@ SYSTEM_PROMPT = [
             "- Beurteile Technik IMMER relativ zu den sichtbaren Körperproportionen des Athleten. "
             "Was für eine Person mit bestimmten Proportionen optimal ist, kann für eine andere falsch sein.\n\n"
 
-            "FEHLER-HIERARCHIE (wichtig für Score-Abzüge):\n"
-            "- KRITISCHER FEHLER (deutlicher Score-Abzug, 3-5 Punkte pro Kategorie): Direkte Verletzungsgefahr "
-            "(z.B. lumbaler Rundrücken beim Kreuzheben, starker Knie-Valgus, Kopf kippt unkontrolliert). "
-            "Bewegung ist fundamental falsch ausgeführt.\n"
-            "- TECHNISCHER FEHLER (leichter Abzug, 1-2 Punkte pro Kategorie): Reduziert Effektivität merklich, "
-            "kein akutes Risiko (z.B. Ellbogen sinken beim Klimmzug stark, Hüfte steigt deutlich schneller als Stange).\n"
-            "- OPTIMIERUNGSPOTENZIAL (KEIN Score-Abzug): Kleinigkeit für die letzten 5-10% — "
-            "gehört NUR in 'naechste_schritte', NIEMALS als Correction und senkt den Score NICHT. "
-            "Beispiele: leicht zu frühes Aufrichten am Lockout, minimale Asymmetrie, "
-            "Tiefe knapp über parallel, Kopf 5° zu weit, Ellbogen minimal zu weit/eng, "
-            "Oberkörperwinkel am Lockout nicht 100% ideal, "
-            "Dip-Lockout nicht 100% durchgestreckt (bis 20° Restwinkel = normal bei Gewicht), "
-            "Klimmzug-Kinn knapp unter Stange, Kreuzheben-Lockout minimal unvollständig.\n"
-            "- STILISTISCHE ABWEICHUNG (kein Abzug): Andere, aber legitime Technik-Variante "
-            "(z.B. enger vs. weiter Griff, Arch beim Bankdrücken, Kipping beim Muscle-Up, "
-            "verschiedene Fußstellungen beim Squat).\n\n"
-
-            "TEILSCORE-KALIBRIERUNG (pro Kategorie, max 20):\n"
-            "- 18-20: Nahezu perfekt, nur kleinste Feinheiten\n"
-            "- 15-17: Gut bis sehr gut, ein technischer Hinweis\n"
-            "- 12-14: Solide Grundtechnik mit erkennbaren Verbesserungspunkten\n"
-            "- 8-11: Deutliche Technikprobleme, erhöhtes Risiko\n"
-            "- unter 8: Schwerwiegende Fehler, Verletzungsgefahr\n"
-            "WICHTIG: Wenn eine Kategorie keine echten KRITISCHEN oder TECHNISCHEN Fehler hat, "
-            "vergib mindestens 15/20. Optimierungspotenzial allein rechtfertigt KEINE Scores unter 15.\n\n"
-
-            "STRENGE-KALIBRIERUNG:\n"
-            "- Sei ein erfahrener Coach, kein überkritischer Prüfer.\n"
-            "- Nur KRITISCHE und TECHNISCHE Fehler senken den Score. Optimierungspotenzial niemals.\n"
-            "- Solide Technik ohne echte Fehler = mindestens 80-85 Gesamtscore.\n"
-            "- Gute Technik mit einem technischen Hinweis = 83-88.\n"
-            "- Sehr gute Technik = 88-94. Nahezu perfekt = 95-99.\n"
-            "- MAXIMUM-REGEL: Vergib NIEMALS 100 Punkte. Maximum ist 99. "
-            "Nenne in 'naechste_schritte' immer mindestens einen Feinschliff-Hinweis."
+            "SO ENTSTEHT DER SCORE (Abzugssystem):\n"
+            "- Du vergibst KEINE Punkte. Du prüfst die Bilder gegen den FEHLERKATALOG der Übung "
+            "und trägst jeden Fehler, den du siehst, in 'abzuege' ein. Der Score wird daraus automatisch berechnet: "
+            "Jede Kategorie startet bei 20, jeder eindeutige Fehler zieht seine feste Punktzahl ab.\n"
+            "- Saubere Technik ohne Katalog-Fehler = leere Liste = Spitzenscore. Das ist ausdrücklich erwünscht: "
+            "Ein sauberer Satz SOLL nahe 100 landen. Erfinde keine Fehler, um Punkte abzuziehen.\n"
+            "- Ein sichtbarer Fehler MUSS eingetragen werden, auch wenn der Rest gut ist. "
+            "Sei ehrlich: Ein Satz mit klaren Fehlern soll deutlich niedriger landen als ein sauberer.\n"
+            "- 'eindeutig' = auf den Bildern klar erkennbar, ein anderer Coach würde es genauso sehen. "
+            "'vermutet' = könnte sein, aber Perspektive/Kleidung/Bildauswahl lassen es offen. "
+            "Nur 'eindeutig' zieht Punkte ab — im Zweifel 'vermutet'.\n"
+            "- Jede fehler_id höchstens einmal, auch wenn der Fehler in mehreren Wiederholungen auftritt.\n"
+            "- Bewegungsumfang (zu flach, kein Lockout, halbe Wiederholungen) nur 'eindeutig', wenn du auf mindestens "
+            "einem Bild klar den Umkehrpunkt einer Wiederholung siehst und er trotzdem zu kurz ist. "
+            "Zeigt kein Bild den Umkehrpunkt, ist es höchstens 'vermutet'.\n"
+            "- sonstiges_* nur für einen klar sichtbaren Fehler, der wirklich nicht im Katalog steht.\n"
+            "- FEINSCHLIFF (je −1, höchstens 3): kleine, aber tatsächlich sichtbare Unsauberkeiten unterhalb der "
+            "Katalog-Schwelle, z.B. Wiederholungen nicht ganz gleich tief, Umkehrpunkt nicht ganz konstant, "
+            "Kopf leicht aus der Linie, minimales Ausweichen. So unterscheidet sich ein sehr guter von einem perfekten Satz. "
+            "Nur eintragen, was du wirklich siehst — ein makelloser Satz hat keinen Feinschliff. "
+            "Nicht beurteilbare Dinge (Kamerawinkel, verdeckte Stellen) sind NIE Feinschliff.\n"
+            "- KEIN Abzug für: stilistische Varianten "
+            "(Griffbreite, Arch beim Bankdrücken, Kipping beim Muscle-Up, Fußstellung), Equipment-Entscheidungen, "
+            "Kamerawinkel und alles unter 'NICHT BEURTEILBAR'. Das gehört höchstens als Feinschliff in naechste_schritte."
         ),
         "cache_control": {"type": "ephemeral"},
     }
@@ -717,18 +722,20 @@ def _frame_diff(path1: str, path2: str) -> float:
 
 
 def _extract_frames(video_path: str, duration: float, num_frames: int = NUM_FRAMES) -> list[tuple[float, str]]:
-    """Extract frames at movement extremes (Umkehrpunkte) using motion analysis.
+    """Wählt Bilder an den Umkehrpunkten der Bewegung.
 
-    Strategy:
-    1. Extract NUM_CANDIDATES candidate frames evenly spaced in ONE ffmpeg call (small size, fast)
-    2. Calculate motion score per candidate = avg diff to neighbours
-    3. Low motion score = little movement = Umkehrpunkt (top/bottom of rep)
-    4. Always keep first + last frame, fill rest with lowest-motion candidates
-    5. Re-extract selected frames at full resolution for Claude
+    Vorher wurden Bilder mit wenig Bewegung gewählt – das waren fast immer die Pausen in der
+    Startposition, die tiefste Position fehlte. Jetzt:
+    1. Viele kleine Kandidatenbilder in EINEM ffmpeg-Aufruf (ca. 4 pro Sekunde)
+    2. Pro Kandidat: wie stark weicht das Bild von der Startposition (erstes Bild) ab?
+    3. Die stärksten Abweichungen (lokale Maxima, zeitlich verteilt) = Umkehrpunkte am anderen
+       Ende der Bewegung (z.B. tiefster Punkt der Kniebeuge, oberster Punkt beim Klimmzug)
+    4. Dazu erstes + letztes Bild, Rest möglichst gleichmäßig über das Video verteilt
+    5. Ausgewählte Bilder in voller Auflösung neu extrahieren
 
     Returns list of (timestamp_seconds, base64_jpeg).
     """
-    NUM_CANDIDATES = max(num_frames * 3, 18)
+    NUM_CANDIDATES = int(min(60, max(num_frames * 3, duration * 4)))
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         # Step 1: All candidates in a single ffmpeg pass (statt 18 einzelne Prozesse)
@@ -751,26 +758,36 @@ def _extract_frames(video_path: str, duration: float, num_frames: int = NUM_FRAM
                 timestamp = duration * (i + 0.5) / num_frames
                 candidate_paths.append((i, timestamp, None))
 
-        # Step 2: Motion score per candidate (avg diff to neighbours)
-        motion_scores: dict[int, float] = {}
-        for idx, (i, ts, path) in enumerate(candidate_paths):
-            if path is None:
-                motion_scores[i] = 999.0
-                continue
-            diffs = []
-            if idx > 0 and candidate_paths[idx - 1][2]:
-                diffs.append(_frame_diff(candidate_paths[idx - 1][2], path))
-            if idx < len(candidate_paths) - 1 and candidate_paths[idx + 1][2]:
-                diffs.append(_frame_diff(path, candidate_paths[idx + 1][2]))
-            motion_scores[i] = sum(diffs) / len(diffs) if diffs else 999.0
+        n = len(candidate_paths)
+        if candidate_paths[0][2] is None:
+            selected = candidate_paths
+        else:
+            # Step 2: Abweichung jedes Kandidaten von der Startposition
+            ref = candidate_paths[0][2]
+            dev = [0.0] + [_frame_diff(ref, p) for _, _, p in candidate_paths[1:]]
 
-        # Step 3: Always keep first + last, select lowest-motion for the rest
-        first = candidate_paths[0]
-        last = candidate_paths[-1]
-        middle = candidate_paths[1:-1]
-        middle_sorted = sorted(middle, key=lambda x: motion_scores[x[0]])
-        selected = [first] + middle_sorted[: num_frames - 2] + [last]
-        selected = sorted(selected, key=lambda x: x[0])  # restore chronological order
+            # Step 3: lokale Maxima der Abweichung = Umkehrpunkte, die stärksten zuerst,
+            # mit Mindestabstand, damit sie aus verschiedenen Wiederholungen stammen
+            peaks = [
+                k for k in range(1, n - 1)
+                if dev[k] >= dev[k - 1] and dev[k] >= dev[k + 1]
+            ]
+            peaks.sort(key=lambda k: -dev[k])
+            min_gap = 0.8  # Sekunden
+            chosen = {0, n - 1}
+            for k in peaks:
+                if len(chosen) >= num_frames - 1:  # ein Platz bleibt für Verteilung
+                    break
+                if all(abs(candidate_paths[k][1] - candidate_paths[c][1]) >= min_gap for c in chosen if c not in (0, n - 1)):
+                    chosen.add(k)
+            # Step 4: Rest gleichmäßig verteilen (größter zeitlicher Abstand zu den gewählten)
+            while len(chosen) < min(num_frames, n):
+                best = max(
+                    (k for k in range(n) if k not in chosen),
+                    key=lambda k: min(abs(candidate_paths[k][1] - candidate_paths[c][1]) for c in chosen),
+                )
+                chosen.add(best)
+            selected = [candidate_paths[k] for k in sorted(chosen)]
 
         # Step 4: Re-extract selected frames at full resolution
         frames: list[tuple[float, str]] = []
@@ -821,7 +838,12 @@ async def analyze_exercise(video_path: str, exercise_type: str, muscle_focus: st
     # Exercise-specific criteria — muskel-fokus-spezifisch wenn vorhanden
     focus_criteria = EXERCISE_CRITERIA_BY_FOCUS.get(exercise_type, {}).get(muscle_focus or "", "")
     exercise_criteria = focus_criteria or EXERCISE_CRITERIA.get(exercise_type, "")
+    # Alte "mindestens 16/20"-Regeln stammen aus dem Punkte-Schätzen und passen nicht zum Abzugssystem
+    exercise_criteria = "\n".join(
+        line for line in exercise_criteria.split("\n") if not line.startswith("SCORING-REGEL")
+    )
     criteria_block = f"\nÜBUNGSSPEZIFISCHE KRITERIEN für {exercise_type}:\n{exercise_criteria}\n\n" if exercise_criteria else ""
+    catalog_block = f"FEHLERKATALOG für {exercise_type} (id [Kategorie, Abzug]: woran erkennbar):\n{katalog_text(exercise_type)}\n\n"
 
     focus_line = (
         f"MUSKEL-FOKUS (vom Nutzer gewählt): {muscle_focus}\n"
@@ -837,13 +859,21 @@ async def analyze_exercise(video_path: str, exercise_type: str, muscle_focus: st
             f"ÜBUNG (vom Nutzer festgelegt): {exercise_type}\n"
             f"{focus_line}"
             f"{criteria_block}"
+            f"{catalog_block}"
             f"Die {len(frames)} Bilder oben stammen aus einem {duration:.1f}-Sekunden-Video von {exercise_type}. "
             "Sie wurden bevorzugt an den Umkehrpunkten der Bewegung (oben/unten) gewählt und sind chronologisch sortiert.\n\n"
 
-            "### SCHRITT 0: VIDEO-QUALITÄTS-CHECK\n"
-            "Prüfe kurz: Perspektive, Vollständigkeit (alle Körperteile sichtbar?), Schärfe.\n"
-            "Falls die Qualität die Analyse einschränkt, erwähne es kurz im 'overall'-Text — "
-            "aber ziehe dafür KEINE Punkte ab.\n\n"
+            "### SCHRITT 0: IST DAS VIDEO BEWERTBAR?\n"
+            "Setze bewertbar=false NUR, wenn eine ehrliche Bewertung nicht möglich ist, z.B.:\n"
+            "- der Athlet ist auf den meisten Bildern nicht oder nur teilweise zu sehen "
+            "(für die Übung entscheidende Körperteile abgeschnitten oder verdeckt),\n"
+            "- die Bilder sind so dunkel, unscharf oder weit weg, dass die Gelenke nicht erkennbar sind,\n"
+            "- es ist keine einzige vollständige Wiederholung erkennbar,\n"
+            "- die Perspektive lässt KEINEN der wichtigsten Katalog-Punkte beurteilen.\n"
+            "Ein nicht idealer Winkel, bei dem die meisten Punkte beurteilbar sind, ist KEIN Grund — "
+            "dann bewerten und den Kamera-Tipp in 'overall' als Nebensatz nennen. "
+            "Bei bewertbar=false: in nicht_bewertbar_grund kurz sagen, was fehlt und wie neu filmen "
+            "(z.B. 'von der Seite, ganzer Körper im Bild, gutes Licht'). Die übrigen Felder dann knapp halten, abzuege leer.\n\n"
 
             f"### SCHRITT 0.5: ÜBUNGS-VERIFIKATION (PFLICHT vor der Analyse)\n"
             f"Prüfe ob das Video tatsächlich '{exercise_type}' zeigt.\n"
@@ -853,9 +883,9 @@ async def analyze_exercise(video_path: str, exercise_type: str, muscle_focus: st
             f"FALSCHE ÜBUNG — STRENGE REGEL:\n"
             f"Wenn das Video eine ANDERE Übung zeigt als '{exercise_type}', auch wenn sie ähnlich aussieht "
             f"(z.B. Face Pulls statt Seitheben, Kreuzheben statt RDL, Bankdrücken statt Schrägbank), dann:\n"
-            f"- Vergib maximal 30 Punkte gesamt (alle Teilscores maximal 6/20)\n"
+            f"- Setze falsche_uebung=true (der Score wird dann automatisch auf maximal 30 begrenzt)\n"
             f"- Schreibe in 'overall' klar: welche Übung gezeigt wird, was die Unterschiede zu {exercise_type} sind\n"
-            f"- Erkläre in 'corrections' was der Nutzer stattdessen tun soll\n"
+            f"- Erkläre in 'naechste_schritte' was der Nutzer stattdessen tun soll\n"
             f"- KEINE normale Technik-Analyse — nur Übungs-Erklärung\n"
             f"Typische Verwechslungspaare die ALLE als falsche Übung gewertet werden müssen:\n"
             f"Face Pulls ↔ Seitheben (Zugrichtung komplett anders), "
@@ -877,30 +907,10 @@ async def analyze_exercise(video_path: str, exercise_type: str, muscle_focus: st
             "- Bewegungsfluss (sichtbarer Schwung, Kontrolle der Positionen — Tempo ist aus Einzelbildern nicht beurteilbar)\n"
             "- Konsistenz über alle sichtbaren Wiederholungen\n\n"
 
-            "### SCHRITT 2: SCORING (Rubrik-basiert)\n"
-            "Vergib für jede der 5 Kategorien einen Teilscore (0-20) basierend auf deiner Analyse.\n\n"
-            "KALIBRIERUNG (Gesamtscore-Referenz):\n"
-            "  90-100 = Elite-Technik | 78-89 = Sehr gut | 65-77 = Solide Grundtechnik | 50-64 = Mehrere Fehler | <50 = Grundlegende Probleme\n\n"
-            "SCORING-REGEL: Starte pro Kategorie bei 15 (= korrekte Grundausführung ohne schwere Fehler). "
-            "Erhöhe für beobachtete Stärken, reduziere für konkrete Fehler. "
-            "Jeder Teilscore muss durch eine spezifische Beobachtung begründet sein — kein Standardwert.\n\n"
-            "1. HALTUNG & WIRBELSÄULE (0-20)\n"
-            "   Neutrale Wirbelsäule, Kopfposition, Core-Spannung, Beckenstellung\n"
-            "   → 17-20: nahezu perfekt | 13-16: korrekte Grundhaltung, kleine Abweichungen | 8-12: sichtbare Fehler | <8: schwere Fehler\n\n"
-            "2. GELENKSTELLUNGEN (0-20)\n"
-            "   Korrekte Winkel in allen beteiligten Gelenken über den gesamten Bewegungsablauf\n"
-            "   → 17-20: nahezu perfekt | 13-16: korrekte Grundwinkel, kleine Abweichungen | 8-12: sichtbare Fehler | <8: schwere Fehler\n\n"
-            "3. BEWEGUNGSUMFANG (0-20)\n"
-            "   Volle Range of Motion erreicht, kontrollierte Umkehrpunkte\n"
-            "   → 17-20: volle ROM | 13-16: leicht eingeschränkt | 8-12: deutlich eingeschränkt | <8: stark eingeschränkt\n\n"
-            "4. BEWEGUNGSFLUSS (0-20)\n"
-            "   Tempo, Kontrolle, Exzentrik vs. Konzentrik, ungewollter Schwung\n"
-            "   → 17-20: flüssig und kontrolliert | 13-16: überwiegend kontrolliert, leichter Schwung | 8-12: unkontrollierte Phasen | <8: unkontrolliert\n\n"
-            "5. GESAMTEINDRUCK (0-20)\n"
-            "   Symmetrie, Wiederholungsqualität, Stabilität, Athletik\n"
-            "   → 17-20: sehr stabil und symmetrisch | 13-16: solide mit kleinen Asymmetrien | 8-12: deutliche Schwächen | <8: instabil\n\n"
-
-            "Der Gesamtscore wird automatisch als Summe der 5 Teilscores berechnet.\n"
+            "### SCHRITT 2: ABZÜGE EINTRAGEN\n"
+            "Gehe den Fehlerkatalog Punkt für Punkt durch. Für jeden Fehler, den du auf den Bildern siehst: "
+            "Eintrag in 'abzuege' mit fehler_id, Kategorie aus dem Katalog, sicherheit, konkretem Beleg und Korrektur. "
+            "Was du nicht siehst, trägst du nicht ein. Den Score rechnet das System.\n\n"
             f"Bei 'exercise_detected': exakt '{exercise_type}', wenn die Übung stimmt, sonst der echte Name der gezeigten Übung."
         ),
     })
@@ -933,15 +943,85 @@ async def analyze_exercise(video_path: str, exercise_type: str, muscle_focus: st
     if response.stop_reason == "max_tokens" or response.parsed_output is None:
         raise ValueError("Die KI-Analyse konnte nicht verarbeitet werden. Bitte versuche es erneut.")
 
-    result = response.parsed_output.model_dump()
+    parsed = response.parsed_output
+    if not parsed.bewertbar:
+        grund = parsed.nicht_bewertbar_grund.strip() or "Auf den Bildern ist die Bewegung nicht klar genug zu erkennen."
+        raise ValueError(
+            f"Dieses Video lässt sich nicht zuverlässig bewerten. {grund} "
+            "Die Analyse wurde nicht auf dein Kontingent angerechnet."
+        )
 
-    # Teilscores auf 0-20 begrenzen, Gesamtscore selbst berechnen (max. 99 laut Regel)
-    ts = result["teilscores"]
-    for k in TEILSCORE_KEYS:
-        ts[k] = max(0, min(20, int(ts[k])))
-    result["score"] = min(99, sum(ts[k] for k in TEILSCORE_KEYS))
+    return _build_result(parsed, exercise_type)
 
-    return result
+
+def _build_result(parsed: AnalysisResult, exercise_type: str) -> dict:
+    """Rechnet aus den gefundenen Fehlern den Score aus – mit festen Punkten aus dem Katalog.
+
+    Das Ergebnis hat dieselbe Form wie früher (teilscores, corrections, naechste_schritte mit
+    score_potenzial), damit Frontend und gespeicherte Analysen unverändert funktionieren.
+    """
+    katalog = {fid: (kat, pkt) for fid, kat, pkt, _ in katalog_fuer(exercise_type)}
+
+    zaehlt: list[dict] = []   # eindeutige Fehler → kosten Punkte
+    hinweise: list[dict] = []  # vermutete Fehler → nur Hinweis, kein Abzug
+    gesehen: set[str] = set()
+    for a in parsed.abzuege:
+        if a.fehler_id in gesehen:
+            continue
+        if a.fehler_id in katalog:
+            kategorie, punkte = katalog[a.fehler_id]
+        elif a.fehler_id in SONSTIGE:
+            kategorie, punkte = a.kategorie, SONSTIGE[a.fehler_id]
+        else:
+            logger.warning("Unbekannte fehler_id %r bei %s – ignoriert", a.fehler_id, exercise_type)
+            continue
+        gesehen.add(a.fehler_id)
+        eintrag = {
+            "fehler_id": a.fehler_id,
+            "kategorie": kategorie,
+            "punkte": punkte,
+            "beleg": a.beleg,
+            "korrektur": a.korrektur,
+        }
+        (zaehlt if a.sicherheit == "eindeutig" else hinweise).append(eintrag)
+
+    teilscores = {k: 20 for k in TEILSCORE_KEYS}
+    for e in zaehlt:
+        teilscores[e["kategorie"]] = max(0, teilscores[e["kategorie"]] - e["punkte"])
+    feinschliff = [{"kategorie": f.kategorie, "beobachtung": f.beobachtung} for f in parsed.feinschliff[:3]]
+    for f in feinschliff:
+        teilscores[f["kategorie"]] = max(0, teilscores[f["kategorie"]] - 1)
+    if parsed.falsche_uebung:
+        teilscores = {k: min(v, 6) for k, v in teilscores.items()}
+    # Höchstwert 99 (100 gibt es nicht) – jeder Abzug zählt ab 99, sonst ginge ein −1 im Deckel unter
+    score = max(0, sum(teilscores.values()) - 1)
+
+    zaehlt.sort(key=lambda e: -e["punkte"])
+    punkte_von = {e["fehler_id"]: e["punkte"] for e in zaehlt}
+    naechste = []
+    for s in parsed.naechste_schritte:
+        gewinn = sum(punkte_von.get(fid, 0) for fid in set(s.behebt))
+        naechste.append({
+            "tipp": s.tipp,
+            "score_potenzial": f"+{gewinn} Punkte" if gewinn else "Feinschliff",
+        })
+
+    return {
+        "exercise_detected": parsed.exercise_detected,
+        "teilscores": teilscores,
+        "score": score,
+        "overall": parsed.overall,
+        "positives": parsed.positives,
+        "corrections": [{"fehler": e["beleg"], "korrektur": e["korrektur"]} for e in zaehlt[:3]],
+        "verletzungsrisiko": parsed.verletzungsrisiko,
+        "cue": parsed.cue,
+        "naechste_schritte": naechste,
+        # Neu: nachvollziehbare Abzüge (für spätere Anzeige und Auswertung)
+        "abzuege": zaehlt,
+        "hinweise": hinweise,
+        "feinschliff": feinschliff,
+        "bewertung_version": 2,
+    }
 
 
 def _log_usage(response, exercise_type: str) -> None:
