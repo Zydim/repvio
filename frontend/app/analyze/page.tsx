@@ -7,6 +7,7 @@ import FeedbackCard from "@/components/FeedbackCard";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import OnboardingModal from "@/components/OnboardingModal";
+import CameraGuide from "@/components/CameraGuide";
 import { AnalysisResponse, rateAnalysis } from "@/lib/api";
 
 const EXERCISE_GROUPS: { name: string; items: { id: string; label: string }[] }[] = [
@@ -51,16 +52,6 @@ const EXERCISE_GROUPS: { name: string; items: { id: string; label: string }[] }[
     ],
   },
 ];
-
-const DEFAULT_CAMERA_TIP = "Von der Seite · Handy auf Hüfthöhe anlehnen (auf einer Bank, Tasche oder Hantelablage)";
-
-// Nur Ausnahmen vom Standard
-const CAMERA_TIPS: Record<string, string> = {
-  "Front Squat":          "Schräg von vorne (45°) · Hüfthöhe — nur so sind die Ellbogen sichtbar",
-  "Seitheben Kabelturm":  "Schräg von vorne (45°) · Schulterhöhe — zeigt ob die Arme wirklich seitlich gehen",
-  "Face Pulls Kabelturm": "Schräg von hinten · Schulterhöhe — zeigt Ellbogenhöhe und Rotation",
-  "Hip Thrust":           "Von der Seite · Handy auf den Boden legen (ca. 20–30 cm) — Hüftstreckung oben sichtbar",
-};
 
 const MUSCLE_FOCUS: Record<string, string[]> = {
   "Schrägbankdrücken":        ["Obere Brust", "Brust allgemein"],
@@ -238,15 +229,7 @@ export default function AnalyzePage() {
               <StepLabel n={hasFocusStep ? "03" : "02"}>Video hochladen</StepLabel>
               {exercise ? (
                 <>
-                  <div className="mb-5 border-l-2 border-signal pl-4">
-                    <p className="text-sm text-chalk">{CAMERA_TIPS[exercise] ?? DEFAULT_CAMERA_TIP}</p>
-                    <ul className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1.5 text-sm text-zinc-400 sm:grid-cols-2">
-                      <li>Ganzer Körper im Bild</li>
-                      <li>Gutes Licht, kein Gegenlicht</li>
-                      <li>2–3 Wiederholungen</li>
-                      <li>Maximal 15 Sekunden</li>
-                    </ul>
-                  </div>
+                  <CameraGuide exercise={exercise} />
                   <VideoUploader
                     exerciseType={exercise}
                     muscleFocus={muscleFocus}
