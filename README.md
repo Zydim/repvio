@@ -1,25 +1,30 @@
 # Repvio
 
-KI-gestützte Fitness-App mit Video-Analyse für 20 Übungen. Lädt ein kurzes Video hoch, extrahiert automatisch Schlüssel-Frames und bewertet die Technik mit Claude Vision.
+KI-Technik-Analyse für Krafttraining – **[repvio.app](https://repvio.app)**
 
-## Tech-Stack
+Nutzer laden ein kurzes Satz-Video hoch, Repvio wählt automatisch die aussagekräftigsten Momente (Start, Umkehrpunkte, Ende) und bewertet die Technik mit Claude Vision: Score von 0–100, fünf Teilbewertungen, konkrete Fehler mit Korrektur und ein nächster Schritt.
 
-| Layer     | Technologie                                    |
-|-----------|------------------------------------------------|
-| Frontend  | Next.js 16, TypeScript, Tailwind CSS v4        |
-| Backend   | FastAPI, Python 3.13                           |
-| Datenbank | PostgreSQL (Railway) / SQLite lokal            |
-| KI        | claude-sonnet-4-6 (Vision + Prompt Caching)    |
-| Auth      | NextAuth (Credentials + JWT)                   |
-| Hosting   | Railway (Backend + DB), Vercel (Frontend)      |
+Aktuell in der **Beta-Phase**.
 
-## Branch-Struktur
+## Wie die Bewertung funktioniert
 
-| Branch     | Inhalt                                      |
-|------------|---------------------------------------------|
-| `main`     | Stabiler Stand (Frontend + Backend)         |
-| `frontend` | Frontend-only Änderungen (Next.js / React)  |
-| `backend`  | Backend-only Änderungen (FastAPI / Python)  |
+Der Score wird nicht frei von der KI geschätzt, sondern im Code berechnet:
+
+1. **Bildauswahl** – aus dem Video werden die Frames mit der größten Abweichung von der Startposition gewählt (Umkehrpunkte), plus Anfang, Ende und zeitlich verteilte Füllbilder.
+2. **Fehlerkatalog** – pro Übung gibt es eine feste Liste typischer Fehler ([`fehlerkatalog.py`](backend/services/fehlerkatalog.py)). Claude wählt nur aus dieser Liste und gibt an, ob ein Fehler **eindeutig** sichtbar oder nur **vermutet** ist.
+3. **Abzugssystem** – jede der 5 Kategorien startet bei 20 Punkten. Nur eindeutige Fehler ziehen ab:
+
+   | Schwere    | Abzug |
+   |------------|-------|
+   | Leicht     | −3    |
+   | Technisch  | −6    |
+   | Kritisch   | −12   |
+
+   Kleine Beobachtungen ohne echten Fehler zählen als **Feinschliff** (−1, max. −3). Der Höchstwert ist 99 – perfekt gibt es nicht.
+4. **Nicht beurteilbar** – ist das Video zu dunkel, zu kurz oder aus einem unbrauchbaren Winkel, gibt es keinen Score und die Analyse wird nicht aufs Kontingent angerechnet.
+5. **Falsche Übung** – passt das Video nicht zur gewählten Übung, wird der Score auf 30 begrenzt.
+
+Kategorien: Haltung & Wirbelsäule · Gelenkstellungen · Bewegungsumfang · Bewegungsfluss · Gesamteindruck.
 
 ## Unterstützte Übungen (20)
 
@@ -29,138 +34,131 @@ Hip Thrust, Bulgarian Split Squat, Ausfallschritte, Step Up Kabelzug,
 Schulterpress Kurzhantel, Seitheben Kabelturm, Face Pulls Kabelturm,
 Rudern Kabelzug, Hammer Curls
 
+Vor dem Upload zeigt die App pro Übung eine Skizze, wo das Handy stehen soll ([`CameraGuide.tsx`](frontend/components/CameraGuide.tsx)).
+
+## Tech-Stack
+
+| Bereich   | Technologie                                              |
+|-----------|----------------------------------------------------------|
+| Frontend  | Next.js 16 (App Router), TypeScript, Tailwind CSS v4     |
+| Backend   | FastAPI, Python 3.13, SQLAlchemy, ffmpeg, Pillow         |
+| KI        | Claude Sonnet (Vision, Structured Output, Prompt Caching)|
+| Datenbank | PostgreSQL (Railway), SQLite lokal                       |
+| Auth      | NextAuth (E-Mail/Passwort + Google)                      |
+| Zahlung   | Stripe (Abos, Webhooks)                                  |
+| E-Mail    | Resend                                                   |
+| Hosting   | Vercel (Frontend), Railway (Backend + DB)                |
+
+## Pläne
+
+| Plan  | Analysen / Monat | Preis                    |
+|-------|------------------|--------------------------|
+| Free  | 3                | 0 €                      |
+| Pro   | 30               | 5 € / Monat (Gründerpreis) |
+| Beta  | 10               | manuell vergeben         |
+| Elite | 100              | nicht mehr buchbar, bestehende Abos laufen weiter |
+
+Limits: `PLAN_LIMITS` in [`models/database.py`](backend/models/database.py). Buchbare Pläne: `BOOKABLE_PLANS` in [`routers/payment.py`](backend/routers/payment.py).
+
 ## Projektstruktur
 
 ```
 z-coach/
 ├── backend/
-│   ├── main.py                  # FastAPI App
-│   ├── routers/                 # analyze, history, auth, payment
+│   ├── main.py                    # FastAPI-App
+│   ├── routers/
+│   │   ├── analysis.py            # Upload, Analyse, Kontingent
+│   │   ├── auth.py                # Registrierung, Login, Freischaltung
+│   │   ├── history.py             # Verlauf
+│   │   └── payment.py             # Stripe Checkout, Planwechsel, Webhooks
 │   ├── services/
-│   │   └── claude_service.py    # KI-Bewertungslogik (Hauptdatei)
-│   ├── models.py                # SQLAlchemy Modelle
-│   ├── database.py
-│   └── create_beta_testers.py
+│   │   ├── claude_service.py      # Bildauswahl, Prompt, Score-Berechnung
+│   │   ├── fehlerkatalog.py       # Fehler pro Übung mit Abzugspunkten
+│   │   └── email_service.py       # Mails über Resend
+│   ├── models/database.py         # SQLAlchemy-Modelle, Plan-Limits
+│   └── utils/auth.py
 └── frontend/
-    ├── app/                     # Next.js App Router
-    │   ├── analyze/page.tsx     # Video-Upload & Analyse
-    │   ├── history/page.tsx     # Trainingshistorie
-    │   └── dashboard/page.tsx   # Fortschritts-Dashboard
+    ├── app/                       # Seiten: analyze, dashboard, pricing, account, …
     ├── components/
-    │   ├── FeedbackCard.tsx     # Analyse-Ergebnis-Karte
-    │   ├── VideoUploader.tsx    # Upload + mobile Kamera
-    │   ├── HistoryTable.tsx     # Trainingshistorie
-    │   ├── ProgressChart.tsx    # Fortschritts-Diagramm
-    │   └── OnboardingModal.tsx  # Erstnutzer-Einführung
-    └── lib/api.ts               # API-Client (axios)
+    │   ├── CameraGuide.tsx        # Filmhinweis mit Skizze pro Übung
+    │   ├── FeedbackCard.tsx       # Analyse-Ergebnis
+    │   ├── VideoUploader.tsx      # Upload + Handykamera
+    │   ├── TickScore.tsx          # Score-Anzeige
+    │   ├── HistoryTable.tsx
+    │   └── ProgressChart.tsx
+    └── lib/api.ts                 # API-Client
 ```
 
 ## Lokales Setup
 
-### Voraussetzungen
+Voraussetzungen: Python 3.13, Node.js 20+, ffmpeg (`brew install ffmpeg` bzw. `sudo apt install ffmpeg`), ein Anthropic API Key.
 
-- Python 3.13
-- Node.js 18+
-- ffmpeg
-- Anthropic API Key
-
-#### ffmpeg installieren
-
-**macOS:**
-```bash
-brew install ffmpeg
-```
-
-**Windows:**
-1. https://ffmpeg.org/download.html → Windows Builds (z.B. gyan.dev)
-2. ZIP entpacken, z.B. nach `C:\ffmpeg`
-3. `C:\ffmpeg\bin` zur System-PATH-Variable hinzufügen
-4. Testen: `ffmpeg -version` in einer neuen CMD
-
-**Linux (Ubuntu/Debian):**
-```bash
-sudo apt install ffmpeg
-```
-
----
-
-### 1. Backend
+### Backend
 
 ```bash
 cd backend
 python -m venv venv
-```
-
-**macOS / Linux:**
-```bash
-source venv/bin/activate
-```
-
-**Windows (CMD):**
-```cmd
-venv\Scripts\activate.bat
-```
-
-**Windows (PowerShell):**
-```powershell
-venv\Scripts\Activate.ps1
-```
-
-```bash
+source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-`backend/.env` anlegen:
+`backend/.env`:
 
 ```env
 ANTHROPIC_API_KEY=sk-ant-...
-DATABASE_URL=sqlite:///./repvio.db   # oder PostgreSQL URL
-SECRET_KEY=dein-geheimer-schluessel
-NEXTAUTH_SECRET=dein-nextauth-secret
-REGISTRATION_OPEN=false
+DATABASE_URL=sqlite:///./repvio.db
+BACKEND_SECRET=gleicher-wert-wie-im-frontend
+CORS_ORIGIN=http://localhost:3000
+REGISTRATION_OPEN=true
+BETA_APPROVAL=false
+
+# optional
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_PRICE_PRO=price_...
+RESEND_API_KEY=re_...
+EMAIL_FROM=Repvio <noreply@example.com>
+SUPPORT_EMAIL=support@example.com
 ```
 
 ```bash
 uvicorn main:app --reload --port 8000
 ```
 
-Prüfen: http://localhost:8000/ → `{"status":"ok","app":"Repvio API"}`
+Prüfen: <http://localhost:8000/> → `{"status":"ok", ...}`
 
----
-
-### 2. Frontend
+### Frontend
 
 ```bash
 cd frontend
 npm install
 ```
 
-`frontend/.env.local` anlegen:
+`frontend/.env.local`:
 
 ```env
 NEXTAUTH_URL=http://localhost:3000
-NEXTAUTH_SECRET=dein-nextauth-secret
+NEXTAUTH_SECRET=beliebiger-langer-wert
 NEXT_PUBLIC_API_URL=http://localhost:8000
+BACKEND_SECRET=gleicher-wert-wie-im-backend
+
+# optional (Google-Login)
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
 ```
 
 ```bash
 npm run dev
 ```
 
-Öffne: http://localhost:3000
-
----
-
-## Pläne & Limits
-
-| Plan  | Analysen / Monat |
-|-------|-----------------|
-| Free  | 3               |
-| Beta  | 10              |
-| Pro   | 30              |
-| Elite | 100             |
+Öffnen: <http://localhost:3000>
 
 ## Beta-Betrieb
 
-Registrierung ist standardmäßig deaktiviert (`REGISTRATION_OPEN=false`).  
-Beta-Tester-Accounts werden manuell angelegt
+- `REGISTRATION_OPEN=false` – keine neuen Registrierungen, nur Warteliste.
+- `BETA_APPROVAL=true` – neue Konten müssen erst freigeschaltet werden.
+- Nicht beurteilbare Videos werden automatisch nicht aufs Kontingent angerechnet.
+
+## Deployment
+
+Push auf `main` → Vercel baut das Frontend, Railway das Backend (Dockerfile mit ffmpeg). Umgebungsvariablen werden im jeweiligen Dashboard gepflegt, nicht im Repo.
