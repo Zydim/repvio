@@ -24,7 +24,7 @@ stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 # Preis-IDs per Umgebungsvariable — beim Wechsel auf Stripe-Live nur die Variablen tauschen.
 # Fallback = aktuelle Test-Preise.
 PRICE_MAP = {
-    "pro": os.getenv("STRIPE_PRICE_PRO", "price_1TGPZl1Mjn2g7FFmRt74Heg3"),
+    "pro": os.getenv("STRIPE_PRICE_PRO", "price_1Umas51Mjn2g7FFmHlkef7u2"),  # 5 € Gründerpreis (Test)
     "elite": os.getenv("STRIPE_PRICE_ELITE", "price_1TGPZx1Mjn2g7FFmAebOA3ek"),
 }
 
